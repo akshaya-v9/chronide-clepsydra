@@ -6,44 +6,225 @@ const context = canvas.getContext("2d");
 function drawScene() {
   const width = canvas.width;
   const height = canvas.height;
-
-  const sky = context.createLinearGradient(0, 0, 0, height);
-  sky.addColorStop(0, "#1a2630");
-  sky.addColorStop(0.68, "#4b4b43");
-  sky.addColorStop(1, "#16191a");
-  context.fillStyle = sky;
+  const parchment = context.createLinearGradient(0, 0, width, height);
+  parchment.addColorStop(0, "#b99e68");
+  parchment.addColorStop(0.18, "#dec78f");
+  parchment.addColorStop(0.5, "#cdb67d");
+  parchment.addColorStop(0.82, "#d4bd82");
+  parchment.addColorStop(1, "#a98a55");
+  context.fillStyle = parchment;
   context.fillRect(0, 0, width, height);
 
-  context.fillStyle = "rgba(214, 201, 160, 0.12)";
-  context.beginPath();
-  context.arc(width * 0.5, height * 0.31, 76, 0, Math.PI * 2);
-  context.fill();
+  context.save();
+  context.globalAlpha = 0.14;
+  context.fillStyle = "#3d2c1d";
+  for (let y = 28; y < height; y += 36) {
+    for (let x = (y % 72) - 20; x < width; x += 72) {
+      context.beginPath();
+      context.arc(x, y, 1.2, 0, Math.PI * 2);
+      context.fill();
+    }
+  }
+  context.restore();
 
-  context.fillStyle = "#242a2b";
-  context.beginPath();
-  context.moveTo(0, height * 0.72);
-  context.lineTo(width * 0.16, height * 0.56);
-  context.lineTo(width * 0.31, height * 0.7);
-  context.lineTo(width * 0.48, height * 0.52);
-  context.lineTo(width * 0.67, height * 0.71);
-  context.lineTo(width * 0.82, height * 0.58);
-  context.lineTo(width, height * 0.75);
-  context.lineTo(width, height);
-  context.lineTo(0, height);
-  context.closePath();
-  context.fill();
+  const ink = "#26343a";
+  const red = "#7a3329";
+  const gold = "#b69a52";
 
-  context.fillStyle = "#111719";
-  context.fillRect(0, height * 0.76, width, height * 0.24);
+  context.strokeStyle = "#744f32";
+  context.lineWidth = 18;
+  context.strokeRect(9, 9, width - 18, height - 18);
+  context.strokeStyle = "#d8c58f";
+  context.lineWidth = 9;
+  context.strokeRect(18, 18, width - 36, height - 36);
+  context.strokeStyle = "#633f2c";
+  context.lineWidth = 2;
+  context.strokeRect(31, 31, width - 62, height - 62);
 
-  context.fillStyle = "#d4c9a1";
-  context.font = "28px Georgia, serif";
+  function drawCorner(cx, cy, sx, sy) {
+    context.save();
+    context.translate(cx, cy);
+    context.scale(sx, sy);
+    context.strokeStyle = red;
+    context.fillStyle = red;
+    context.lineWidth = 3;
+    context.beginPath();
+    context.moveTo(0, 68);
+    context.bezierCurveTo(18, 50, 14, 22, 66, 0);
+    context.bezierCurveTo(42, 16, 38, 42, 68, 68);
+    context.stroke();
+    context.beginPath();
+    context.arc(32, 32, 9, 0, Math.PI * 2);
+    context.stroke();
+    context.beginPath();
+    context.arc(32, 32, 3, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  }
+
+  drawCorner(48, 48, 1, 1);
+  drawCorner(width - 48, 48, -1, 1);
+  drawCorner(48, height - 48, 1, -1);
+  drawCorner(width - 48, height - 48, -1, -1);
+
+  context.fillStyle = ink;
   context.textAlign = "center";
-  context.fillText("CHRONIDE CLEPSYDRA", width * 0.5, height * 0.18);
+  context.font = "24px Georgia, serif";
+  context.fillText("CHRONIDE  CLEPSYDRA", width * 0.5, 82);
+  context.font = "italic 13px Georgia, serif";
+  context.fillStyle = red;
+  context.fillText("Liber horarum & aquarum", width * 0.5, 104);
 
-  context.font = "14px Georgia, serif";
-  context.fillStyle = "rgba(212, 201, 161, 0.72)";
-  context.fillText("The hour has not yet begun", width * 0.5, height * 0.24);
+  context.strokeStyle = gold;
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(330, 118);
+  context.quadraticCurveTo(width * 0.5, 132, 630, 118);
+  context.stroke();
+
+  function drawSeal(x, y, radius) {
+    context.save();
+    context.translate(x, y);
+    context.fillStyle = "#84372d";
+    context.strokeStyle = "#54251f";
+    context.lineWidth = 4;
+    context.beginPath();
+    context.arc(0, 0, radius, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+    context.strokeStyle = "#d0ad73";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.arc(0, 0, radius - 8, 0, Math.PI * 2);
+    context.stroke();
+    context.fillStyle = "#d0ad73";
+    context.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const angle = i * Math.PI / 8;
+      const r = i % 2 === 0 ? radius - 15 : radius - 20;
+      const px = Math.cos(angle) * r;
+      const py = Math.sin(angle) * r;
+      if (i === 0) context.moveTo(px, py);
+      else context.lineTo(px, py);
+    }
+    context.closePath();
+    context.stroke();
+    context.fillStyle = "#d6bb7e";
+    context.font = "bold 29px Georgia, serif";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText("C", 0, 2);
+    context.restore();
+  }
+
+  drawSeal(112, 132, 38);
+  drawSeal(width - 112, 132, 38);
+
+  function drawLeafSprig(x, y, flip = 1) {
+    context.save();
+    context.translate(x, y);
+    context.scale(flip, 1);
+    context.strokeStyle = "#4d6349";
+    context.fillStyle = "#596d50";
+    context.lineWidth = 3;
+    context.beginPath();
+    context.moveTo(0, 75);
+    context.quadraticCurveTo(48, 40, 92, 5);
+    context.stroke();
+    for (let i = 0; i < 6; i++) {
+      const px = 12 + i * 13;
+      const py = 68 - i * 11;
+      context.beginPath();
+      context.ellipse(px, py, 13, 5, -0.55, 0, Math.PI * 2);
+      context.fill();
+      context.beginPath();
+      context.ellipse(px + 8, py - 7, 11, 4, 0.55, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.restore();
+  }
+
+  drawLeafSprig(76, 360);
+  drawLeafSprig(width - 76, 360, -1);
+
+  function drawVessel(x, y, scale = 1) {
+    context.save();
+    context.translate(x, y);
+    context.scale(scale, scale);
+    context.strokeStyle = "#26343a";
+    context.fillStyle = "#b09a63";
+    context.lineWidth = 5;
+
+    context.beginPath();
+    context.moveTo(-34, 38);
+    context.bezierCurveTo(-28, 0, -18, -34, -20, -70);
+    context.lineTo(20, -70);
+    context.bezierCurveTo(18, -34, 28, 0, 34, 38);
+    context.bezierCurveTo(18, 58, -18, 58, -34, 38);
+    context.closePath();
+    context.fill();
+    context.stroke();
+
+    context.fillStyle = "#d1bd82";
+    context.beginPath();
+    context.ellipse(0, -70, 22, 7, 0, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+
+    context.strokeStyle = red;
+    context.lineWidth = 3;
+    context.beginPath();
+    context.ellipse(0, 18, 27, 12, 0, 0, Math.PI * 2);
+    context.stroke();
+    context.beginPath();
+    context.arc(0, 18, 8, 0, Math.PI * 2);
+    context.stroke();
+
+    context.fillStyle = "rgba(86, 66, 36, 0.28)";
+    context.fillRect(-21, 41, 42, 7);
+    context.restore();
+  }
+
+  drawVessel(260, 388, 1);
+  drawVessel(width - 260, 388, 1);
+
+  context.fillStyle = ink;
+  context.strokeStyle = red;
+  context.lineWidth = 2;
+  context.beginPath();
+  context.arc(width * 0.5, 315, 82, 0, Math.PI * 2);
+  context.fillStyle = "rgba(38, 52, 58, 0.1)";
+  context.fill();
+  context.stroke();
+
+  context.beginPath();
+  context.arc(width * 0.5, 315, 68, 0, Math.PI * 2);
+  context.stroke();
+
+  context.fillStyle = ink;
+  context.beginPath();
+  context.arc(width * 0.5, 315, 8, 0, Math.PI * 2);
+  context.fill();
+
+  context.strokeStyle = ink;
+  context.lineWidth = 5;
+  context.beginPath();
+  context.moveTo(width * 0.5, 315);
+  context.lineTo(width * 0.5 - 42, 274);
+  context.moveTo(width * 0.5, 315);
+  context.lineTo(width * 0.5 + 28, 348);
+  context.stroke();
+
+  context.fillStyle = gold;
+  context.beginPath();
+  context.arc(width * 0.5 - 42, 274, 5, 0, Math.PI * 2);
+  context.arc(width * 0.5 + 28, 348, 5, 0, Math.PI * 2);
+  context.fill();
+
+  context.font = "italic 18px Georgia, serif";
+  context.fillStyle = ink;
+  context.textAlign = "center";
+  context.fillText("HORA INTEMPORA", width * 0.5, 430);
 }
 
 drawScene();

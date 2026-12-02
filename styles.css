@@ -22,8 +22,8 @@ body {
   display: grid;
   place-items: center;
   background:
-    radial-gradient(circle at 50% 30%, rgba(93, 112, 126, 0.16), transparent 38%),
-    #090d12;
+    radial-gradient(circle at 50% 35%, rgba(180, 151, 96, 0.12), transparent 38%),
+    #17130f;
 }
 
 #game-canvas {
@@ -32,8 +32,10 @@ body {
   height: min(56.25vw, 100vh);
   max-width: 960px;
   max-height: 540px;
-  background: #101820;
-  border: 1px solid rgba(210, 198, 164, 0.24);
-  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
+  background: #cdb67d;
+  border: 1px solid rgba(210, 198, 164, 0.32);
+  box-shadow:
+    0 22px 70px rgba(0, 0, 0, 0.72),
+    inset 0 0 35px rgba(91, 63, 38, 0.3);
   image-rendering: auto;
 }

@@ -15,13 +15,39 @@ function drawScene() {
   context.fillStyle = parchment;
   context.fillRect(0, 0, width, height);
 
+  const agedEdges = context.createRadialGradient(
+    width * 0.5,
+    height * 0.48,
+    height * 0.18,
+    width * 0.5,
+    height * 0.48,
+    width * 0.7,
+  );
+  agedEdges.addColorStop(0, "rgba(255, 242, 194, 0)");
+  agedEdges.addColorStop(1, "rgba(76, 47, 26, 0.3)");
+  context.fillStyle = agedEdges;
+  context.fillRect(0, 0, width, height);
+
   context.save();
-  context.globalAlpha = 0.14;
+  let grainSeed = 1287;
+  context.globalAlpha = 0.13;
   context.fillStyle = "#3d2c1d";
-  for (let y = 28; y < height; y += 36) {
-    for (let x = (y % 72) - 20; x < width; x += 72) {
+  context.strokeStyle = "#f4e3b2";
+  context.lineWidth = 0.7;
+  for (let i = 0; i < 250; i++) {
+    grainSeed = (grainSeed * 16807) % 2147483647;
+    const x = (grainSeed / 2147483647) * width;
+    grainSeed = (grainSeed * 16807) % 2147483647;
+    const y = (grainSeed / 2147483647) * height;
+    const length = 2 + (grainSeed % 15);
+    if (i % 3 === 0) {
       context.beginPath();
-      context.arc(x, y, 1.2, 0, Math.PI * 2);
+      context.moveTo(x, y);
+      context.lineTo(x + length, y + 0.5);
+      context.stroke();
+    } else {
+      context.beginPath();
+      context.arc(x, y, 0.7 + (grainSeed % 12) / 10, 0, Math.PI * 2);
       context.fill();
     }
   }
@@ -40,6 +66,22 @@ function drawScene() {
   context.strokeStyle = "#633f2c";
   context.lineWidth = 2;
   context.strokeRect(31, 31, width - 62, height - 62);
+
+  context.save();
+  context.fillStyle = gold;
+  for (let x = 43; x < width - 42; x += 18) {
+    context.beginPath();
+    context.arc(x, 31, 1.5, 0, Math.PI * 2);
+    context.arc(x, height - 31, 1.5, 0, Math.PI * 2);
+    context.fill();
+  }
+  for (let y = 43; y < height - 42; y += 18) {
+    context.beginPath();
+    context.arc(31, y, 1.5, 0, Math.PI * 2);
+    context.arc(width - 31, y, 1.5, 0, Math.PI * 2);
+    context.fill();
+  }
+  context.restore();
 
   function drawCorner(cx, cy, sx, sy) {
     context.save();
@@ -81,6 +123,57 @@ function drawScene() {
   context.moveTo(330, 118);
   context.quadraticCurveTo(width * 0.5, 132, 630, 118);
   context.stroke();
+
+  function drawIlluminatedStar(cx, cy, radius) {
+    context.save();
+    context.translate(cx, cy);
+    context.strokeStyle = gold;
+    context.fillStyle = "rgba(182, 154, 82, 0.2)";
+    context.lineWidth = 1.5;
+    context.beginPath();
+    for (let i = 0; i < 24; i++) {
+      const angle = (i * Math.PI) / 12;
+      const r = i % 2 === 0 ? radius : radius * 0.72;
+      const px = Math.cos(angle) * r;
+      const py = Math.sin(angle) * r;
+      if (i === 0) context.moveTo(px, py);
+      else context.lineTo(px, py);
+    }
+    context.closePath();
+    context.fill();
+    context.stroke();
+    context.fillStyle = red;
+    context.beginPath();
+    context.arc(0, 0, radius * 0.32, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = "#e0c47c";
+    context.lineWidth = 1;
+    context.beginPath();
+    context.arc(0, 0, radius * 0.2, 0, Math.PI * 2);
+    context.stroke();
+    context.restore();
+  }
+
+  drawIlluminatedStar(width * 0.5, 154, 25);
+
+  context.save();
+  context.strokeStyle = "rgba(122, 51, 41, 0.24)";
+  context.fillStyle = "rgba(38, 52, 58, 0.28)";
+  context.lineWidth = 1;
+  for (let side = 0; side < 2; side++) {
+    const x = side === 0 ? 56 : width - 56;
+    for (let row = 0; row < 5; row++) {
+      const y = 202 + row * 22;
+      context.beginPath();
+      context.moveTo(x, y);
+      context.quadraticCurveTo(x + (side === 0 ? 8 : -8), y - 4, x + (side === 0 ? 16 : -16), y);
+      context.stroke();
+      context.beginPath();
+      context.arc(x + (side === 0 ? 19 : -19), y, 1.3, 0, Math.PI * 2);
+      context.fill();
+    }
+  }
+  context.restore();
 
   function drawSeal(x, y, radius) {
     context.save();

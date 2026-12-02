@@ -600,18 +600,34 @@ const keys = new Set();
 const acceleration = 980;
 const maxSpeed = 260;
 const friction = 0.82;
-const gravity = 1250;
-const jumpSpeed = 520;
+const gravity = 1450;
+const jumpSpeed = 560;
+const terminalFallSpeed = 900;
+const jumpBufferDuration = 0.12;
+const coyoteTimeDuration = 0.1;
+const jumpCodes = ["ArrowUp", "KeyW", "Space"];
+let jumpBufferTimer = 0;
+let coyoteTimer = 0;
 
 window.addEventListener("keydown", (event) => {
   if (
-    ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyA", "KeyD", "KeyW", "Space"].includes(
-      event.code,
-    )
+    [
+      "ArrowLeft",
+      "ArrowRight",
+      "ArrowUp",
+      "ArrowDown",
+      "KeyA",
+      "KeyD",
+      "KeyW",
+      "Space",
+    ].includes(event.code)
   ) {
     event.preventDefault();
   }
   keys.add(event.code);
+  if (jumpCodes.includes(event.code) && !event.repeat) {
+    jumpBufferTimer = jumpBufferDuration;
+  }
 });
 
 window.addEventListener("keyup", (event) => {
@@ -624,6 +640,8 @@ function resetPlayer() {
   player.velocityX = 0;
   player.velocityY = 0;
   player.grounded = true;
+  jumpBufferTimer = 0;
+  coyoteTimer = coyoteTimeDuration;
 }
 
 function updatePlayer(deltaTime) {
@@ -644,14 +662,28 @@ function updatePlayer(deltaTime) {
 
   player.velocityX = Math.max(-maxSpeed, Math.min(maxSpeed, player.velocityX));
 
-  const jumpRequested =
-    keys.has("ArrowUp") || keys.has("KeyW") || keys.has("Space");
-  if (jumpRequested && player.grounded) {
-    player.velocityY = -jumpSpeed;
-    player.grounded = false;
+  jumpBufferTimer = Math.max(0, jumpBufferTimer - deltaTime);
+  if (player.grounded) {
+    coyoteTimer = coyoteTimeDuration;
+  } else {
+    coyoteTimer = Math.max(0, coyoteTimer - deltaTime);
   }
 
-  player.velocityY += gravity * deltaTime;
+  if (jumpBufferTimer > 0 && (player.grounded || coyoteTimer > 0)) {
+    player.velocityY = -jumpSpeed;
+    player.grounded = false;
+    jumpBufferTimer = 0;
+    coyoteTimer = 0;
+  }
+
+  const previousY = player.y;
+  const jumpHeld = jumpCodes.some((code) => keys.has(code));
+  const gravityScale =
+    player.velocityY < 0 ? (jumpHeld ? 0.58 : 2.1) : 1.65;
+  player.velocityY = Math.min(
+    terminalFallSpeed,
+    player.velocityY + gravity * gravityScale * deltaTime,
+  );
 
   player.x += player.velocityX * deltaTime;
   player.y += player.velocityY * deltaTime;
@@ -670,18 +702,24 @@ function updatePlayer(deltaTime) {
     const overlapsHorizontally =
       player.x + player.width > platform.x &&
       player.x < platform.x + platform.width;
-    const overlapsVertically =
-      player.y + player.height > platform.y &&
-      player.y < platform.y + platform.height;
+    if (!overlapsHorizontally) continue;
 
-    if (!overlapsHorizontally || !overlapsVertically) continue;
-
-    const previousBottom = player.y + player.height - player.velocityY * deltaTime;
-    if (player.velocityY >= 0 && previousBottom <= platform.y + 8) {
+    const previousBottom = previousY + player.height;
+    const currentBottom = player.y + player.height;
+    if (
+      player.velocityY >= 0 &&
+      previousBottom <= platform.y &&
+      currentBottom >= platform.y
+    ) {
       player.y = platform.y - player.height;
       player.velocityY = 0;
       player.grounded = true;
-    } else if (player.velocityY < 0) {
+      coyoteTimer = coyoteTimeDuration;
+    } else if (
+      player.velocityY < 0 &&
+      previousY >= platform.y + platform.height &&
+      player.y <= platform.y + platform.height
+    ) {
       player.y = platform.y + platform.height;
       player.velocityY = 0;
     }

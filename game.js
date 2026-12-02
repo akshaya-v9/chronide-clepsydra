@@ -227,4 +227,185 @@ function drawScene() {
   context.fillText("HORA INTEMPORA", width * 0.5, 430);
 }
 
+const platforms = [
+  { x: 70, y: 476, width: 820, height: 18 },
+  { x: 135, y: 390, width: 170, height: 14 },
+  { x: 395, y: 350, width: 170, height: 14 },
+  { x: 655, y: 390, width: 170, height: 14 },
+];
+
+const player = {
+  x: 92,
+  y: 400,
+  width: 24,
+  height: 42,
+  velocityX: 0,
+  velocityY: 0,
+  grounded: false,
+  facing: 1,
+};
+
+const keys = new Set();
+const acceleration = 980;
+const maxSpeed = 260;
+const friction = 0.82;
+const gravity = 1250;
+const jumpSpeed = 520;
+
+window.addEventListener("keydown", (event) => {
+  if (
+    ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyA", "KeyD", "KeyW", "Space"].includes(
+      event.code,
+    )
+  ) {
+    event.preventDefault();
+  }
+  keys.add(event.code);
+});
+
+window.addEventListener("keyup", (event) => {
+  keys.delete(event.code);
+});
+
+function resetPlayer() {
+  player.x = 92;
+  player.y = 400;
+  player.velocityX = 0;
+  player.velocityY = 0;
+  player.grounded = false;
+}
+
+function updatePlayer(deltaTime) {
+  const movingLeft = keys.has("ArrowLeft") || keys.has("KeyA");
+  const movingRight = keys.has("ArrowRight") || keys.has("KeyD");
+
+  if (movingLeft) {
+    player.velocityX -= acceleration * deltaTime;
+    player.facing = -1;
+  }
+  if (movingRight) {
+    player.velocityX += acceleration * deltaTime;
+    player.facing = 1;
+  }
+  if (!movingLeft && !movingRight) {
+    player.velocityX *= Math.pow(friction, deltaTime * 60);
+  }
+
+  player.velocityX = Math.max(-maxSpeed, Math.min(maxSpeed, player.velocityX));
+
+  const jumpRequested =
+    keys.has("ArrowUp") || keys.has("KeyW") || keys.has("Space");
+  if (jumpRequested && player.grounded) {
+    player.velocityY = -jumpSpeed;
+    player.grounded = false;
+  }
+
+  player.velocityY += gravity * deltaTime;
+
+  player.x += player.velocityX * deltaTime;
+  player.y += player.velocityY * deltaTime;
+
+  if (player.x < 45) {
+    player.x = 45;
+    player.velocityX = 0;
+  }
+  if (player.x + player.width > canvas.width - 45) {
+    player.x = canvas.width - 45 - player.width;
+    player.velocityX = 0;
+  }
+
+  player.grounded = false;
+  for (const platform of platforms) {
+    const overlapsHorizontally =
+      player.x + player.width > platform.x &&
+      player.x < platform.x + platform.width;
+    const overlapsVertically =
+      player.y + player.height > platform.y &&
+      player.y < platform.y + platform.height;
+
+    if (!overlapsHorizontally || !overlapsVertically) continue;
+
+    const previousBottom = player.y + player.height - player.velocityY * deltaTime;
+    if (player.velocityY >= 0 && previousBottom <= platform.y + 8) {
+      player.y = platform.y - player.height;
+      player.velocityY = 0;
+      player.grounded = true;
+    } else if (player.velocityY < 0) {
+      player.y = platform.y + platform.height;
+      player.velocityY = 0;
+    }
+  }
+
+  if (player.y > canvas.height + 80) {
+    resetPlayer();
+  }
+}
+
+function drawPlatforms() {
+  for (const platform of platforms) {
+    context.fillStyle = "#65543a";
+    context.fillRect(platform.x, platform.y, platform.width, platform.height);
+    context.fillStyle = "#d0b979";
+    context.fillRect(platform.x + 3, platform.y + 3, platform.width - 6, 4);
+    context.fillStyle = "#3e3225";
+    context.fillRect(platform.x, platform.y + platform.height - 4, platform.width, 4);
+  }
+}
+
+function drawPlayer() {
+  context.save();
+  context.translate(
+    player.x + player.width / 2,
+    player.y + player.height / 2,
+  );
+  context.scale(player.facing, 1);
+
+  context.fillStyle = "#26343a";
+  context.strokeStyle = "#182128";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(-10, 18);
+  context.lineTo(-7, 0);
+  context.lineTo(-12, -10);
+  context.lineTo(0, -18);
+  context.lineTo(12, -10);
+  context.lineTo(7, 0);
+  context.lineTo(10, 18);
+  context.closePath();
+  context.fill();
+  context.stroke();
+
+  context.fillStyle = "#d0b979";
+  context.beginPath();
+  context.arc(0, -11, 7, 0, Math.PI * 2);
+  context.fill();
+  context.stroke();
+
+  context.fillStyle = "#84372d";
+  context.fillRect(-8, 1, 16, 8);
+
+  context.strokeStyle = "#84372d";
+  context.lineWidth = 3;
+  context.beginPath();
+  context.moveTo(7, 4);
+  context.lineTo(17, -8);
+  context.stroke();
+  context.restore();
+}
+
+let previousTime = 0;
+
+function gameLoop(currentTime) {
+  const deltaTime = Math.min((currentTime - previousTime) / 1000 || 0, 1 / 30);
+  previousTime = currentTime;
+
+  updatePlayer(deltaTime);
+  drawScene();
+  drawPlatforms();
+  drawPlayer();
+
+  requestAnimationFrame(gameLoop);
+}
+
 drawScene();
+requestAnimationFrame(gameLoop);

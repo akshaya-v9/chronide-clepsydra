@@ -243,17 +243,55 @@ function drawScene() {
   function drawSeal(x, y, radius) {
     context.save();
     context.translate(x, y);
-    context.fillStyle = "#84372d";
+    context.fillStyle = "#6e2d27";
     context.strokeStyle = "#54251f";
-    context.lineWidth = 4;
+    context.lineWidth = 2;
+    for (const offset of [-11, 11]) {
+      context.beginPath();
+      context.moveTo(offset - 5, radius - 4);
+      context.lineTo(offset - 7, radius + 24);
+      context.lineTo(offset, radius + 19);
+      context.lineTo(offset + 7, radius + 24);
+      context.lineTo(offset + 5, radius - 4);
+      context.closePath();
+      context.fill();
+      context.stroke();
+      context.strokeStyle = "#bd8a55";
+      context.lineWidth = 1;
+      context.beginPath();
+      context.moveTo(offset, radius);
+      context.lineTo(offset, radius + 17);
+      context.stroke();
+      context.strokeStyle = "#54251f";
+      context.lineWidth = 2;
+    }
+
+    const wax = context.createRadialGradient(-radius * 0.35, -radius * 0.45, 2, 0, 0, radius);
+    wax.addColorStop(0, "#b65a40");
+    wax.addColorStop(0.58, "#913d31");
+    wax.addColorStop(1, "#642920");
+    context.fillStyle = wax;
     context.beginPath();
-    context.arc(0, 0, radius, 0, Math.PI * 2);
+    for (let i = 0; i < 32; i++) {
+      const angle = (i * Math.PI) / 16;
+      const edge = radius * (i % 2 === 0 ? 1 : 0.94);
+      const px = Math.cos(angle) * edge;
+      const py = Math.sin(angle) * edge;
+      if (i === 0) context.moveTo(px, py);
+      else context.lineTo(px, py);
+    }
+    context.closePath();
     context.fill();
     context.stroke();
-    context.strokeStyle = "#d0ad73";
+    context.strokeStyle = "#d4b578";
     context.lineWidth = 2;
     context.beginPath();
     context.arc(0, 0, radius - 8, 0, Math.PI * 2);
+    context.stroke();
+    context.strokeStyle = "rgba(244, 211, 151, 0.65)";
+    context.lineWidth = 1;
+    context.beginPath();
+    context.arc(-1, -1, radius - 12, Math.PI * 1.05, Math.PI * 1.8);
     context.stroke();
     context.fillStyle = "#d0ad73";
     context.beginPath();
@@ -271,7 +309,13 @@ function drawScene() {
     context.font = "bold 29px Georgia, serif";
     context.textAlign = "center";
     context.textBaseline = "middle";
-    context.fillText("C", 0, 2);
+    context.fillText("C", 0, 1);
+    context.fillStyle = "rgba(65, 33, 27, 0.7)";
+    context.font = "bold 29px Georgia, serif";
+    context.fillText("C", 1.5, 3);
+    context.fillStyle = "#e5cc91";
+    context.font = "bold 29px Georgia, serif";
+    context.fillText("C", 0, 1);
     context.restore();
   }
 
@@ -310,74 +354,223 @@ function drawScene() {
     context.translate(x, y);
     context.scale(scale, scale);
     context.strokeStyle = "#26343a";
-    context.fillStyle = "#b09a63";
-    context.lineWidth = 5;
+    context.lineWidth = 4;
 
+    function vesselShape() {
+      context.beginPath();
+      context.moveTo(-22, -66);
+      context.lineTo(22, -66);
+      context.bezierCurveTo(20, -34, 25, -9, 34, 32);
+      context.quadraticCurveTo(38, 48, 20, 54);
+      context.quadraticCurveTo(0, 61, -20, 54);
+      context.quadraticCurveTo(-38, 48, -34, 32);
+      context.bezierCurveTo(-25, -9, -20, -34, -22, -66);
+      context.closePath();
+    }
+
+    const ceramic = context.createLinearGradient(-34, 0, 34, 0);
+    ceramic.addColorStop(0, "#897347");
+    ceramic.addColorStop(0.28, "#c8b276");
+    ceramic.addColorStop(0.72, "#b9a268");
+    ceramic.addColorStop(1, "#75603d");
+    context.fillStyle = ceramic;
+    vesselShape();
+    context.fill();
+    context.stroke();
+
+    context.save();
+    vesselShape();
+    context.clip();
+    const water = context.createLinearGradient(0, 4, 0, 48);
+    water.addColorStop(0, "rgba(78, 111, 111, 0.8)");
+    water.addColorStop(1, "rgba(38, 70, 76, 0.94)");
+    context.fillStyle = water;
     context.beginPath();
-    context.moveTo(-34, 38);
-    context.bezierCurveTo(-28, 0, -18, -34, -20, -70);
-    context.lineTo(20, -70);
-    context.bezierCurveTo(18, -34, 28, 0, 34, 38);
-    context.bezierCurveTo(18, 58, -18, 58, -34, 38);
+    context.moveTo(-40, 16);
+    context.quadraticCurveTo(-18, 11, 0, 16);
+    context.quadraticCurveTo(18, 21, 40, 15);
+    context.lineTo(42, 64);
+    context.lineTo(-42, 64);
     context.closePath();
     context.fill();
+    context.strokeStyle = "rgba(224, 204, 148, 0.8)";
+    context.lineWidth = 1.5;
+    context.beginPath();
+    context.moveTo(-24, 16);
+    context.quadraticCurveTo(0, 11, 24, 16);
     context.stroke();
+    context.restore();
 
+    context.strokeStyle = "#26343a";
+    context.lineWidth = 4;
+    vesselShape();
+    context.stroke();
     context.fillStyle = "#d1bd82";
     context.beginPath();
-    context.ellipse(0, -70, 22, 7, 0, 0, Math.PI * 2);
+    context.ellipse(0, -66, 23, 7, 0, 0, Math.PI * 2);
     context.fill();
     context.stroke();
 
-    context.strokeStyle = red;
-    context.lineWidth = 3;
+    context.strokeStyle = "#814234";
+    context.lineWidth = 2;
     context.beginPath();
-    context.ellipse(0, 18, 27, 12, 0, 0, Math.PI * 2);
+    context.ellipse(0, 35, 29, 10, 0, 0, Math.PI * 2);
     context.stroke();
     context.beginPath();
-    context.arc(0, 18, 8, 0, Math.PI * 2);
+    context.arc(0, 35, 7, 0, Math.PI * 2);
     context.stroke();
 
-    context.fillStyle = "rgba(86, 66, 36, 0.28)";
-    context.fillRect(-21, 41, 42, 7);
+    context.strokeStyle = "rgba(48, 55, 48, 0.7)";
+    context.lineWidth = 1.5;
+    for (let i = 0; i < 5; i++) {
+      const tickY = -30 + i * 10;
+      const tickX = i < 2 ? 19 : 21 + (i - 2) * 2;
+      context.beginPath();
+      context.moveTo(tickX, tickY);
+      context.lineTo(tickX + 5, tickY);
+      context.stroke();
+    }
+
+    context.strokeStyle = "rgba(241, 220, 166, 0.7)";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.moveTo(-14, -52);
+    context.quadraticCurveTo(-12, -25, -22, 4);
+    context.stroke();
+
+    context.fillStyle = "#b69a52";
+    context.beginPath();
+    context.arc(0, -3, 5, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = "#814234";
+    context.lineWidth = 1.5;
+    context.stroke();
     context.restore();
   }
 
   drawVessel(260, 388, 1);
   drawVessel(width - 260, 388, 1);
 
-  context.fillStyle = ink;
-  context.strokeStyle = red;
-  context.lineWidth = 2;
-  context.beginPath();
-  context.arc(width * 0.5, 315, 82, 0, Math.PI * 2);
-  context.fillStyle = "rgba(38, 52, 58, 0.1)";
-  context.fill();
-  context.stroke();
+  function drawClepsydra(x, y) {
+    context.save();
+    context.translate(x, y);
 
-  context.beginPath();
-  context.arc(width * 0.5, 315, 68, 0, Math.PI * 2);
-  context.stroke();
+    context.strokeStyle = "#70512e";
+    context.fillStyle = "#b69a52";
+    context.lineWidth = 4;
+    context.fillRect(-49, -61, 8, 120);
+    context.fillRect(41, -61, 8, 120);
+    context.strokeRect(-49, -61, 8, 120);
+    context.strokeRect(41, -61, 8, 120);
 
-  context.fillStyle = ink;
-  context.beginPath();
-  context.arc(width * 0.5, 315, 8, 0, Math.PI * 2);
-  context.fill();
+    context.fillStyle = "#d1b56c";
+    context.fillRect(-55, -65, 110, 7);
+    context.fillRect(-55, 58, 110, 8);
+    context.strokeStyle = "#65432b";
+    context.lineWidth = 2;
+    context.strokeRect(-55, -65, 110, 7);
+    context.strokeRect(-55, 58, 110, 8);
 
-  context.strokeStyle = ink;
-  context.lineWidth = 5;
-  context.beginPath();
-  context.moveTo(width * 0.5, 315);
-  context.lineTo(width * 0.5 - 42, 274);
-  context.moveTo(width * 0.5, 315);
-  context.lineTo(width * 0.5 + 28, 348);
-  context.stroke();
+    for (let i = 0; i < 8; i++) {
+      const tickY = -48 + i * 13;
+      context.strokeStyle = i % 2 === 0 ? "#f0d58b" : "#805438";
+      context.lineWidth = i % 2 === 0 ? 2 : 1;
+      context.beginPath();
+      context.moveTo(-38, tickY);
+      context.lineTo(-30, tickY);
+      context.stroke();
+    }
 
-  context.fillStyle = gold;
-  context.beginPath();
-  context.arc(width * 0.5 - 42, 274, 5, 0, Math.PI * 2);
-  context.arc(width * 0.5 + 28, 348, 5, 0, Math.PI * 2);
-  context.fill();
+    context.strokeStyle = "#26343a";
+    context.lineWidth = 3;
+    context.fillStyle = "rgba(185, 218, 204, 0.22)";
+    context.beginPath();
+    context.moveTo(-22, -54);
+    context.bezierCurveTo(-21, -22, -34, -11, -9, -2);
+    context.quadraticCurveTo(0, 2, 9, -2);
+    context.bezierCurveTo(34, -11, 21, -22, 22, -54);
+    context.lineTo(-22, -54);
+    context.closePath();
+    context.fill();
+    context.stroke();
+    context.beginPath();
+    context.moveTo(-9, 2);
+    context.bezierCurveTo(-34, 13, -21, 24, -22, 54);
+    context.lineTo(22, 54);
+    context.bezierCurveTo(21, 24, 34, 13, 9, 2);
+    context.quadraticCurveTo(0, -2, -9, 2);
+    context.closePath();
+    context.fill();
+    context.stroke();
+
+    context.save();
+    context.beginPath();
+    context.moveTo(-20, -48);
+    context.bezierCurveTo(-18, -22, -29, -13, -7, -4);
+    context.quadraticCurveTo(0, -1, 7, -4);
+    context.bezierCurveTo(29, -13, 18, -22, 20, -48);
+    context.lineTo(-20, -48);
+    context.closePath();
+    context.clip();
+    context.fillStyle = "rgba(67, 117, 119, 0.78)";
+    context.beginPath();
+    context.moveTo(-30, -21);
+    context.quadraticCurveTo(-12, -25, 0, -20);
+    context.quadraticCurveTo(12, -15, 30, -21);
+    context.lineTo(30, 0);
+    context.lineTo(-30, 0);
+    context.closePath();
+    context.fill();
+    context.restore();
+
+    context.save();
+    context.beginPath();
+    context.moveTo(-8, 3);
+    context.quadraticCurveTo(0, 7, 8, 3);
+    context.bezierCurveTo(28, 13, 18, 23, 20, 49);
+    context.lineTo(-20, 49);
+    context.bezierCurveTo(-18, 23, -28, 13, -8, 3);
+    context.closePath();
+    context.clip();
+    context.fillStyle = "rgba(67, 117, 119, 0.58)";
+    context.fillRect(-28, 29, 56, 24);
+    context.restore();
+
+    context.fillStyle = "#397276";
+    context.beginPath();
+    context.moveTo(0, -2);
+    context.bezierCurveTo(7, 6, 5, 10, 0, 13);
+    context.bezierCurveTo(-5, 10, -7, 6, 0, -2);
+    context.fill();
+    context.strokeStyle = "#d8c077";
+    context.lineWidth = 1.5;
+    context.stroke();
+
+    for (const gearX of [-53, 53]) {
+      context.fillStyle = "#9c4937";
+      context.strokeStyle = "#65432b";
+      context.lineWidth = 2;
+      context.beginPath();
+      context.arc(gearX, 0, 9, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      context.strokeStyle = "#e0c47c";
+      context.lineWidth = 1.5;
+      context.beginPath();
+      context.arc(gearX, 0, 4, 0, Math.PI * 2);
+      context.stroke();
+      for (let tooth = 0; tooth < 8; tooth++) {
+        const angle = (tooth * Math.PI) / 4;
+        context.beginPath();
+        context.moveTo(gearX + Math.cos(angle) * 9, Math.sin(angle) * 9);
+        context.lineTo(gearX + Math.cos(angle) * 12, Math.sin(angle) * 12);
+        context.stroke();
+      }
+    }
+    context.restore();
+  }
+
+  drawClepsydra(width * 0.5, 267);
 
   context.font = "italic 18px Georgia, serif";
   context.fillStyle = ink;

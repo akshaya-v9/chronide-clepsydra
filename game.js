@@ -83,6 +83,20 @@ function drawScene() {
   }
   context.restore();
 
+  context.save();
+  context.strokeStyle = red;
+  context.lineWidth = 1.5;
+  for (let x = 70; x <= width - 70; x += 70) {
+    for (const y of [31, height - 31]) {
+      context.save();
+      context.translate(x, y);
+      context.rotate(Math.PI / 4);
+      context.strokeRect(-3, -3, 6, 6);
+      context.restore();
+    }
+  }
+  context.restore();
+
   function drawCorner(cx, cy, sx, sy) {
     context.save();
     context.translate(cx, cy);
@@ -155,6 +169,57 @@ function drawScene() {
   }
 
   drawIlluminatedStar(width * 0.5, 154, 25);
+
+  function drawAncientGlyph(x, y, symbol) {
+    context.save();
+    context.translate(x, y);
+    context.strokeStyle = "#79533a";
+    context.fillStyle = "#b69a52";
+    context.lineWidth = 1.2;
+    context.beginPath();
+    context.arc(0, 0, 7, 0, Math.PI * 2);
+    context.stroke();
+    context.beginPath();
+    context.arc(0, 0, 4.5, 0, Math.PI * 2);
+    context.stroke();
+
+    if (symbol === "sun") {
+      context.beginPath();
+      context.arc(0, 0, 2, 0, Math.PI * 2);
+      context.fill();
+      for (let i = 0; i < 8; i++) {
+        const angle = (i * Math.PI) / 4;
+        context.beginPath();
+        context.moveTo(Math.cos(angle) * 5, Math.sin(angle) * 5);
+        context.lineTo(Math.cos(angle) * 8.5, Math.sin(angle) * 8.5);
+        context.stroke();
+      }
+    } else if (symbol === "hourglass") {
+      context.beginPath();
+      context.moveTo(-3, -3);
+      context.lineTo(3, -3);
+      context.lineTo(-2, 0);
+      context.lineTo(3, 3);
+      context.lineTo(-3, 3);
+      context.stroke();
+    } else {
+      context.beginPath();
+      context.moveTo(-4, -2);
+      context.quadraticCurveTo(-2, -4, 0, -2);
+      context.quadraticCurveTo(2, 0, 4, -2);
+      context.moveTo(-4, 2);
+      context.quadraticCurveTo(-2, 0, 0, 2);
+      context.quadraticCurveTo(2, 4, 4, 2);
+      context.stroke();
+    }
+    context.restore();
+  }
+
+  for (const sideX of [40, width - 40]) {
+    drawAncientGlyph(sideX, 220, "sun");
+    drawAncientGlyph(sideX, 276, "hourglass");
+    drawAncientGlyph(sideX, 332, "water");
+  }
 
   context.save();
   context.strokeStyle = "rgba(122, 51, 41, 0.24)";

@@ -5,11 +5,22 @@
     window.AudioContext || window.webkitAudioContext;
   const muteButton = document.getElementById("audio-mute");
   const musicEnabledInput = document.getElementById("music-enabled");
+  const masterVolumeInput = document.getElementById("master-volume");
   const musicVolumeInput = document.getElementById("music-volume");
   const effectsVolumeInput = document.getElementById("effects-volume");
-  const status = document.getElementById("audio-status");
-  const pauseButton = document.getElementById("game-pause");
-  const controls = document.querySelector(".audio-controls");
+  const status = document.getElementById("settings-status");
+  const fullscreenButton = document.getElementById("fullscreen-toggle");
+  const restoreButton = document.getElementById("restore-audio-settings");
+  const stage = document.getElementById("game-stage");
+  const controls = document.querySelector(".game-controls");
+  const settingsKey = "chronide-clepsydra-settings";
+  const defaultSettings = {
+    muted: false,
+    musicEnabled: true,
+    masterVolume: 0.8,
+    musicVolume: 0.24,
+    effectsVolume: 0.7,
+  };
   const melody = [
     293.66, 0, 349.23, 440, 0, 523.25, 440, 349.23,
     293.66, 0, 349.23, 440, 0, 392, 349.23, 261.63,
@@ -30,6 +41,74 @@
   let effectsVolume = Number(effectsVolumeInput.value);
   let audioTransition = Promise.resolve();
   let pauseRequested = false;
+  let settingsStorageError = "";
+
+  function readSavedSettings() {
+    try {
+      const saved = window.localStorage.getItem(settingsKey);
+      if (saved === null) return { ...defaultSettings };
+
+      const parsed = JSON.parse(saved);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error("Saved settings have an invalid format.");
+      }
+      const volume = (value, fallback) =>
+        Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : fallback;
+      return {
+        muted:
+          typeof parsed.muted === "boolean"
+            ? parsed.muted
+            : defaultSettings.muted,
+        musicEnabled:
+          typeof parsed.musicEnabled === "boolean"
+            ? parsed.musicEnabled
+            : defaultSettings.musicEnabled,
+        masterVolume: volume(
+          parsed.masterVolume,
+          defaultSettings.masterVolume,
+        ),
+        musicVolume: volume(parsed.musicVolume, defaultSettings.musicVolume),
+        effectsVolume: volume(
+          parsed.effectsVolume,
+          defaultSettings.effectsVolume,
+        ),
+      };
+    } catch (error) {
+      settingsStorageError = `Could not load saved settings: ${error.message}`;
+      return { ...defaultSettings };
+    }
+  }
+
+  const savedSettings = readSavedSettings();
+  muted = savedSettings.muted;
+  musicEnabled = savedSettings.musicEnabled;
+  musicVolume = savedSettings.musicVolume;
+  effectsVolume = savedSettings.effectsVolume;
+  masterVolumeInput.value = String(savedSettings.masterVolume);
+  musicEnabledInput.checked = musicEnabled;
+  musicVolumeInput.value = String(musicVolume);
+  effectsVolumeInput.value = String(effectsVolume);
+  let masterVolume = savedSettings.masterVolume;
+
+  function saveSettings() {
+    try {
+      window.localStorage.setItem(
+        settingsKey,
+        JSON.stringify({
+          muted,
+          musicEnabled,
+          masterVolume,
+          musicVolume,
+          effectsVolume,
+        }),
+      );
+      settingsStorageError = "";
+      status.textContent = "Settings saved.";
+    } catch (error) {
+      settingsStorageError = `Could not save settings: ${error.message}`;
+      status.textContent = settingsStorageError;
+    }
+  }
 
   function updateMuteControl() {
     muteButton.setAttribute("aria-pressed", String(muted));
@@ -43,7 +122,7 @@
   function updateGains() {
     if (!audioContext) return;
     const now = audioContext.currentTime;
-    masterGain.gain.setTargetAtTime(muted ? 0 : 0.8, now, 0.025);
+    masterGain.gain.setTargetAtTime(muted ? 0 : masterVolume, now, 0.025);
     musicGain.gain.setTargetAtTime(
       musicEnabled ? musicVolume : 0,
       now,
@@ -145,7 +224,8 @@
     audioTransition = audioContext.resume().catch(() => {
       status.textContent = "Audio is paused by your browser.";
     });
-    status.textContent = "Ambient music and effects are ready.";
+    status.textContent =
+      settingsStorageError || "Ambient music and effects are ready.";
     startMusic();
     return true;
   }
@@ -299,10 +379,36 @@
     else initialize();
   }
 
+  function updateFullscreenControl() {
+    const fullscreenAvailable =
+      typeof stage.requestFullscreen === "function" &&
+      typeof document.exitFullscreen === "function" &&
+      document.fullscreenEnabled !== false;
+    const isFullscreen = document.fullscreenElement === stage;
+    fullscreenButton.disabled = !fullscreenAvailable;
+    fullscreenButton.setAttribute("aria-pressed", String(isFullscreen));
+    fullscreenButton.textContent = isFullscreen
+      ? "EXIT FULLSCREEN"
+      : "ENTER FULLSCREEN";
+  }
+
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement === stage) {
+        await document.exitFullscreen();
+      } else {
+        await stage.requestFullscreen();
+      }
+    } catch (error) {
+      status.textContent = `Fullscreen could not be changed: ${error.message}`;
+    }
+  }
+
   muteButton.addEventListener("click", () => {
     muted = !muted;
     updateMuteControl();
     updateControlGains();
+    saveSettings();
   });
   musicEnabledInput.addEventListener("change", () => {
     musicEnabled = musicEnabledInput.checked;
@@ -314,7 +420,15 @@
         musicScheduler = null;
       }
     }
+    saveSettings();
   });
+  masterVolumeInput.addEventListener("input", () => {
+    masterVolume = Number(masterVolumeInput.value);
+    updateControlGains();
+  });
+  masterVolumeInput.addEventListener("change", saveSettings);
+  musicVolumeInput.addEventListener("change", saveSettings);
+  effectsVolumeInput.addEventListener("change", saveSettings);
   musicVolumeInput.addEventListener("input", () => {
     musicVolume = Number(musicVolumeInput.value);
     updateControlGains();
@@ -322,6 +436,31 @@
   effectsVolumeInput.addEventListener("input", () => {
     effectsVolume = Number(effectsVolumeInput.value);
     updateControlGains();
+  });
+  restoreButton.addEventListener("click", () => {
+    muted = defaultSettings.muted;
+    musicEnabled = defaultSettings.musicEnabled;
+    masterVolume = defaultSettings.masterVolume;
+    musicVolume = defaultSettings.musicVolume;
+    effectsVolume = defaultSettings.effectsVolume;
+    musicEnabledInput.checked = musicEnabled;
+    masterVolumeInput.value = String(masterVolume);
+    musicVolumeInput.value = String(musicVolume);
+    effectsVolumeInput.value = String(effectsVolume);
+    updateMuteControl();
+    if (audioContext) {
+      updateGains();
+      startMusic();
+    }
+    saveSettings();
+  });
+  fullscreenButton.addEventListener("click", toggleFullscreen);
+  document.addEventListener("fullscreenchange", () => {
+    updateFullscreenControl();
+    status.textContent =
+      document.fullscreenElement === stage
+        ? "Fullscreen enabled."
+        : "Fullscreen exited.";
   });
   controls.addEventListener("keydown", (event) => {
     if (event.code !== "KeyP" && event.code !== "Escape") {
@@ -332,6 +471,8 @@
   window.addEventListener("pointerdown", initialize, { once: true });
   window.addEventListener("keydown", initialize, { once: true });
   updateMuteControl();
+  updateFullscreenControl();
+  if (settingsStorageError) status.textContent = settingsStorageError;
 
   window.gameAudio = { pause, play, resume };
 })();

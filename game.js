@@ -807,7 +807,7 @@ window.addEventListener("keydown", (event) => {
   if (
     gamePaused ||
     (event.target instanceof Element &&
-      event.target.closest(".audio-controls"))
+      event.target.closest(".game-controls"))
   ) {
     return;
   }

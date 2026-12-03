@@ -27,6 +27,56 @@ const ringMechanism = {
     { angle: 4.1, startAngle: 4.1, velocity: 0, radius: 0.9, inertia: 0.81 },
   ],
 };
+const marginaliaHazards = {
+  elapsed: 0,
+  progress: 0,
+  hits: 0,
+  graceTimer: 0,
+  hazards: [
+    {
+      x: 820,
+      startX: 820,
+      baseY: 416,
+      speed: -54,
+      startSpeed: -54,
+      minX: 96,
+      maxX: 864,
+      amplitude: 8,
+      phase: 0.6,
+      unlockAt: 0.08,
+      opacity: 0,
+      radius: 15,
+    },
+    {
+      x: 140,
+      startX: 140,
+      baseY: 346,
+      speed: 68,
+      startSpeed: 68,
+      minX: 96,
+      maxX: 864,
+      amplitude: 17,
+      phase: 2.4,
+      unlockAt: 0.42,
+      opacity: 0,
+      radius: 14,
+    },
+    {
+      x: 790,
+      startX: 790,
+      baseY: 420,
+      speed: -82,
+      startSpeed: -82,
+      minX: 96,
+      maxX: 864,
+      amplitude: 5,
+      phase: 4.1,
+      unlockAt: 0.76,
+      opacity: 0,
+      radius: 15,
+    },
+  ],
+};
 
 function drawScene() {
   const width = canvas.width;
@@ -661,6 +711,7 @@ window.addEventListener("keydown", (event) => {
   if (event.code === "KeyR" && !event.repeat) {
     resetWaterMechanism();
     resetPuzzleRings();
+    resetMarginaliaHazards();
   }
   if (jumpCodes.includes(event.code) && !event.repeat) {
     jumpBufferTimer = jumpBufferDuration;
@@ -704,6 +755,19 @@ function resetPuzzleRings() {
   }
   ringMechanism.gateRemaining = 0;
   ringMechanism.gateArmed = true;
+}
+
+function resetMarginaliaHazards() {
+  marginaliaHazards.elapsed = 0;
+  marginaliaHazards.progress = 0;
+  marginaliaHazards.hits = 0;
+  marginaliaHazards.graceTimer = 0;
+  for (const hazard of marginaliaHazards.hazards) {
+    hazard.x = hazard.startX;
+    hazard.speed = hazard.startSpeed;
+    hazard.y = hazard.baseY;
+    hazard.opacity = 0;
+  }
 }
 
 function updateWaterMechanism(deltaTime) {
@@ -779,6 +843,79 @@ function updatePuzzleRings(deltaTime) {
     ringMechanism.gateArmed = false;
   } else if (!aligned) {
     ringMechanism.gateArmed = true;
+  }
+}
+
+function updateMarginaliaHazards(deltaTime) {
+  marginaliaHazards.elapsed += deltaTime;
+  marginaliaHazards.graceTimer = Math.max(
+    0,
+    marginaliaHazards.graceTimer - deltaTime,
+  );
+
+  const averageLevel =
+    (waterMechanism.levels[0] + waterMechanism.levels[1]) / 2;
+  const waterProgress = Math.max(
+    0,
+    Math.min(1, (averageLevel - 0.38) / 0.34),
+  );
+  const furthestRingTurn = Math.max(
+    ...ringMechanism.rings.map((ring) =>
+      Math.abs(ring.angle - ring.startAngle),
+    ),
+  );
+  const ringProgress = Math.min(1, furthestRingTurn / (Math.PI * 2));
+  marginaliaHazards.progress = Math.max(waterProgress, ringProgress);
+
+  for (const hazard of marginaliaHazards.hazards) {
+    hazard.x += hazard.speed * deltaTime;
+    if (hazard.x < hazard.minX) {
+      hazard.x = hazard.minX;
+      hazard.speed = Math.abs(hazard.speed);
+    } else if (hazard.x > hazard.maxX) {
+      hazard.x = hazard.maxX;
+      hazard.speed = -Math.abs(hazard.speed);
+    }
+
+    hazard.y =
+      hazard.baseY +
+      Math.sin(marginaliaHazards.elapsed * 2 + hazard.phase) *
+        hazard.amplitude;
+    const activation = Math.max(
+      0,
+      Math.min(1, (marginaliaHazards.progress - hazard.unlockAt) / 0.14),
+    );
+    const fade =
+      (Math.sin(marginaliaHazards.elapsed * 2.4 + hazard.phase) + 1) / 2;
+    hazard.opacity = activation * fade;
+  }
+}
+
+function collideWithMarginalia() {
+  if (marginaliaHazards.graceTimer > 0) return;
+
+  for (const hazard of marginaliaHazards.hazards) {
+    if (hazard.opacity < 0.68) continue;
+
+    const nearestX = Math.max(
+      player.x,
+      Math.min(hazard.x, player.x + player.width),
+    );
+    const nearestY = Math.max(
+      player.y,
+      Math.min(hazard.y, player.y + player.height),
+    );
+    const offsetX = hazard.x - nearestX;
+    const offsetY = hazard.y - nearestY;
+    if (
+      offsetX * offsetX + offsetY * offsetY <
+      hazard.radius * hazard.radius
+    ) {
+      marginaliaHazards.hits++;
+      marginaliaHazards.graceTimer = 1.25;
+      resetPlayer();
+      return;
+    }
   }
 }
 
@@ -866,6 +1003,7 @@ function updatePlayer(deltaTime) {
   if (player.y > canvas.height + 80) {
     resetPlayer();
   }
+  collideWithMarginalia();
 }
 
 function drawPlatforms() {
@@ -880,6 +1018,13 @@ function drawPlatforms() {
 }
 
 function drawPlayer() {
+  if (
+    marginaliaHazards.graceTimer > 0 &&
+    Math.floor(marginaliaHazards.elapsed * 12) % 2 === 0
+  ) {
+    return;
+  }
+
   context.save();
   context.translate(
     player.x + player.width / 2,
@@ -1098,6 +1243,47 @@ function drawSiphons() {
   context.restore();
 }
 
+function drawMarginaliaHazards() {
+  for (const hazard of marginaliaHazards.hazards) {
+    if (hazard.opacity < 0.04) continue;
+
+    context.save();
+    context.globalAlpha = hazard.opacity;
+    context.translate(hazard.x, hazard.y);
+    context.rotate(Math.sin(marginaliaHazards.elapsed + hazard.phase) * 0.2);
+    context.strokeStyle = "#392b27";
+    context.fillStyle = "#392b27";
+    context.lineWidth = 2.2;
+    context.lineCap = "round";
+    context.lineJoin = "round";
+
+    context.beginPath();
+    context.moveTo(-11, 7);
+    context.bezierCurveTo(-16, -3, -11, -14, -4, -11);
+    context.bezierCurveTo(4, -8, 4, 1, -2, 2);
+    context.bezierCurveTo(-8, 4, -5, 11, 2, 9);
+    context.bezierCurveTo(11, 7, 12, -3, 7, -9);
+    context.stroke();
+
+    context.lineWidth = 1.4;
+    context.beginPath();
+    context.moveTo(-8, -8);
+    context.lineTo(-13, -13);
+    context.moveTo(-3, -10);
+    context.lineTo(-4, -16);
+    context.moveTo(6, -7);
+    context.lineTo(12, -11);
+    context.moveTo(7, 6);
+    context.lineTo(13, 9);
+    context.stroke();
+
+    context.beginPath();
+    context.arc(2, -4, 1.4, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  }
+}
+
 function drawPuzzleRings() {
   const ringCenters = [374, 426, 478];
   const ringY = 401;
@@ -1313,7 +1499,7 @@ function drawMechanismHud() {
       : waterMechanism.status === "overflow"
         ? "OVERFLOW  -  R TO RESET"
         : "STEER THE FLOW  -  R TO RESET";
-  context.fillText(statusText, 480, 519);
+  context.fillText(`${statusText}  -  INK ${marginaliaHazards.hits}`, 480, 519);
   context.restore();
 }
 
@@ -1325,10 +1511,12 @@ function gameLoop(currentTime) {
 
   updateWaterMechanism(deltaTime);
   updatePuzzleRings(deltaTime);
+  updateMarginaliaHazards(deltaTime);
   updatePlayer(deltaTime);
   drawScene();
   drawSiphons();
   drawPlatforms();
+  drawMarginaliaHazards();
   drawPlayer();
   drawPuzzleRings();
   drawMechanismHud();

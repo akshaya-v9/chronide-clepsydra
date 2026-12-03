@@ -129,12 +129,50 @@
                   </li>
                 </ul>
               </section>
+              <section
+                class="settings-section"
+                aria-labelledby="settings-progress-title"
+              >
+                <h2 id="settings-progress-title">Progress</h2>
+                <label class="audio-option" for="progress-autosave">
+                  <input id="progress-autosave" type="checkbox" checked />
+                  <span>Auto-save while playing</span>
+                </label>
+                <p>Loading a save replaces the current game.</p>
+                <button
+                  id="save-progress"
+                  class="settings-action"
+                  type="button"
+                  disabled
+                >
+                  SAVE PROGRESS
+                </button>
+                <button
+                  id="load-progress"
+                  class="settings-action"
+                  type="button"
+                  disabled
+                >
+                  LOAD SAVED PROGRESS
+                </button>
+                <button
+                  id="delete-progress"
+                  class="settings-action"
+                  type="button"
+                  disabled
+                >
+                  DELETE SAVED PROGRESS
+                </button>
+                <p id="progress-status" role="status">
+                  Progress saves after you begin playing.
+                </p>
+              </section>
               <button
                 id="restore-audio-settings"
                 class="settings-action"
                 type="button"
               >
-                RESTORE AUDIO DEFAULTS
+                RESTORE DEFAULT SETTINGS
               </button>
               <p id="settings-status" role="status">Audio starts after input.</p>
             </div>

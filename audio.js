@@ -8,6 +8,7 @@
   const masterVolumeInput = document.getElementById("master-volume");
   const musicVolumeInput = document.getElementById("music-volume");
   const effectsVolumeInput = document.getElementById("effects-volume");
+  const autosaveInput = document.getElementById("progress-autosave");
   const status = document.getElementById("settings-status");
   const fullscreenButton = document.getElementById("fullscreen-toggle");
   const restoreButton = document.getElementById("restore-audio-settings");
@@ -20,6 +21,7 @@
     masterVolume: 0.8,
     musicVolume: 0.24,
     effectsVolume: 0.7,
+    autoSaveProgress: true,
   };
   const melody = [
     293.66, 0, 349.23, 440, 0, 523.25, 440, 349.23,
@@ -63,6 +65,10 @@
           typeof parsed.musicEnabled === "boolean"
             ? parsed.musicEnabled
             : defaultSettings.musicEnabled,
+        autoSaveProgress:
+          typeof parsed.autoSaveProgress === "boolean"
+            ? parsed.autoSaveProgress
+            : defaultSettings.autoSaveProgress,
         masterVolume: volume(
           parsed.masterVolume,
           defaultSettings.masterVolume,
@@ -88,6 +94,7 @@
   musicEnabledInput.checked = musicEnabled;
   musicVolumeInput.value = String(musicVolume);
   effectsVolumeInput.value = String(effectsVolume);
+  autosaveInput.checked = savedSettings.autoSaveProgress;
   let masterVolume = savedSettings.masterVolume;
 
   function saveSettings() {
@@ -97,6 +104,7 @@
         JSON.stringify({
           muted,
           musicEnabled,
+          autoSaveProgress: autosaveInput.checked,
           masterVolume,
           musicVolume,
           effectsVolume,
@@ -444,6 +452,7 @@
     musicVolume = defaultSettings.musicVolume;
     effectsVolume = defaultSettings.effectsVolume;
     musicEnabledInput.checked = musicEnabled;
+    autosaveInput.checked = defaultSettings.autoSaveProgress;
     masterVolumeInput.value = String(masterVolume);
     musicVolumeInput.value = String(musicVolume);
     effectsVolumeInput.value = String(effectsVolume);
@@ -454,6 +463,7 @@
     }
     saveSettings();
   });
+  autosaveInput.addEventListener("change", saveSettings);
   fullscreenButton.addEventListener("click", toggleFullscreen);
   document.addEventListener("fullscreenchange", () => {
     updateFullscreenControl();

@@ -4,6 +4,12 @@ const canvas = document.getElementById("game-canvas");
 const context = canvas.getContext("2d");
 const audio = window.gameAudio;
 const pauseButton = document.getElementById("game-pause");
+const progressAutosaveInput = document.getElementById("progress-autosave");
+const saveProgressButton = document.getElementById("save-progress");
+const loadProgressButton = document.getElementById("load-progress");
+const deleteProgressButton = document.getElementById("delete-progress");
+const progressStatus = document.getElementById("progress-status");
+const progressStorageKey = "chronide-clepsydra-progress";
 
 const waterMechanism = {
   levels: [0.28, 0.48],
@@ -711,6 +717,9 @@ let jumpBufferTimer = 0;
 let coyoteTimer = 0;
 let footstepTimer = 0;
 let gamePaused = false;
+let progressExists = false;
+let progressIsValid = false;
+let lastAutosaveTime = 0;
 
 function canPauseGame() {
   return (
@@ -750,13 +759,408 @@ function setGamePaused(paused) {
   jumpBufferTimer = 0;
   updatePauseButton();
 
-  if (gamePaused) audio.pause();
-  else audio.resume();
+  if (gamePaused) {
+    audio.pause();
+    if (progressAutosaveInput.checked) saveProgress(true);
+  } else {
+    audio.resume();
+  }
 }
 
 pauseButton.addEventListener("click", () => {
   setGamePaused(!gamePaused);
   if (!gamePaused) canvas.focus({ preventScroll: true });
+});
+
+function isProgressObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isProgressNumber(value, minimum, maximum) {
+  return (
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= minimum &&
+    value <= maximum
+  );
+}
+
+function isValidProgress(progress) {
+  if (
+    !isProgressObject(progress) ||
+    progress.version !== 1 ||
+    typeof progress.savedAt !== "string" ||
+    !Number.isFinite(Date.parse(progress.savedAt))
+  ) {
+    return false;
+  }
+
+  const {
+    tutorial: savedTutorial,
+    water,
+    rings,
+    challenge,
+    hazards,
+    player: savedPlayer,
+  } = progress;
+  const validStages = ["water", "rings", "gate", "complete"];
+  const validWaterStatuses = ["running", "balanced", "overflow"];
+  const validChallengeStatuses = ["locked", "playing", "won", "failed"];
+
+  return (
+    isProgressObject(savedTutorial) &&
+    validStages.includes(savedTutorial.stage) &&
+    isProgressNumber(savedTutorial.hazardBaseline, 0, 1) &&
+    isProgressObject(water) &&
+    Array.isArray(water.levels) &&
+    water.levels.length === 2 &&
+    water.levels.every((level) => isProgressNumber(level, 0, 1.5)) &&
+    isProgressNumber(water.valve, -1, 1) &&
+    isProgressNumber(water.flowRate, 0, 1) &&
+    isProgressNumber(water.elapsed, 0, 1e9) &&
+    validWaterStatuses.includes(water.status) &&
+    isProgressObject(rings) &&
+    isProgressNumber(rings.gateRemaining, 0, ringMechanism.gateDuration) &&
+    typeof rings.gateArmed === "boolean" &&
+    Array.isArray(rings.rings) &&
+    rings.rings.length === ringMechanism.rings.length &&
+    rings.rings.every(
+      (ring) =>
+        isProgressObject(ring) &&
+        isProgressNumber(ring.angle, -1e7, 1e7) &&
+        isProgressNumber(ring.velocity, -1e4, 1e4),
+    ) &&
+    isProgressObject(challenge) &&
+    validChallengeStatuses.includes(challenge.status) &&
+    Number.isInteger(challenge.level) &&
+    challenge.level >= 1 &&
+    challenge.level <= finalChallenge.maxLevel &&
+    isProgressNumber(challenge.duration, 35, 45) &&
+    isProgressNumber(challenge.remaining, 0, challenge.duration) &&
+    isProgressNumber(challenge.hitPenalty, 1, 100) &&
+    typeof challenge.failureReason === "string" &&
+    challenge.failureReason.length <= 100 &&
+    isProgressObject(hazards) &&
+    isProgressNumber(hazards.elapsed, 0, 1e9) &&
+    isProgressNumber(hazards.progress, 0, 1) &&
+    Number.isInteger(hazards.hits) &&
+    hazards.hits >= 0 &&
+    hazards.hits <= 1e6 &&
+    isProgressNumber(hazards.graceTimer, 0, 10) &&
+    Array.isArray(hazards.items) &&
+    hazards.items.length === marginaliaHazards.hazards.length &&
+    hazards.items.every(
+      (hazard) =>
+        isProgressObject(hazard) &&
+        isProgressNumber(hazard.x, 0, canvas.width) &&
+        isProgressNumber(hazard.speed, -1e3, 1e3) &&
+        isProgressNumber(hazard.y, 0, canvas.height) &&
+        isProgressNumber(hazard.opacity, 0, 1),
+    ) &&
+    isProgressObject(savedPlayer) &&
+    isProgressNumber(savedPlayer.x, -100, canvas.width + 100) &&
+    isProgressNumber(savedPlayer.y, -1e3, canvas.height + 200) &&
+    isProgressNumber(savedPlayer.velocityX, -1e4, 1e4) &&
+    isProgressNumber(savedPlayer.velocityY, -1e4, 1e4) &&
+    typeof savedPlayer.grounded === "boolean" &&
+    (savedPlayer.facing === -1 || savedPlayer.facing === 1)
+  );
+}
+
+function readProgressSlot() {
+  let serialized;
+  try {
+    serialized = window.localStorage.getItem(progressStorageKey);
+  } catch (error) {
+    return {
+      exists: false,
+      valid: false,
+      progress: null,
+      error: `Could not read saved progress: ${error.message}`,
+    };
+  }
+
+  if (serialized === null) {
+    return { exists: false, valid: false, progress: null, error: "" };
+  }
+
+  try {
+    const progress = JSON.parse(serialized);
+    if (!isValidProgress(progress)) {
+      return {
+        exists: true,
+        valid: false,
+        progress: null,
+        error: "Saved progress is damaged or incompatible.",
+      };
+    }
+    return { exists: true, valid: true, progress, error: "" };
+  } catch (error) {
+    return {
+      exists: true,
+      valid: false,
+      progress: null,
+      error: `Could not read saved progress: ${error.message}`,
+    };
+  }
+}
+
+function canSaveProgress() {
+  return tutorial.stage !== "intro";
+}
+
+function updateProgressControls() {
+  const saveDisabled = !canSaveProgress();
+  const loadDisabled = !progressIsValid;
+  const deleteDisabled = !progressExists;
+  if (saveProgressButton.disabled !== saveDisabled) {
+    saveProgressButton.disabled = saveDisabled;
+  }
+  if (loadProgressButton.disabled !== loadDisabled) {
+    loadProgressButton.disabled = loadDisabled;
+  }
+  if (deleteProgressButton.disabled !== deleteDisabled) {
+    deleteProgressButton.disabled = deleteDisabled;
+  }
+}
+
+function refreshProgressAvailability() {
+  const slot = readProgressSlot();
+  progressExists = slot.exists;
+  progressIsValid = slot.valid;
+  if (slot.error) {
+    progressStatus.textContent = slot.error;
+  } else if (slot.valid) {
+    progressStatus.textContent =
+      `Saved progress found (${new Date(slot.progress.savedAt).toLocaleString()}).`;
+  } else {
+    progressStatus.textContent = "No saved progress yet.";
+  }
+  updateProgressControls();
+}
+
+function createProgressSnapshot(savedAt) {
+  return {
+    version: 1,
+    savedAt,
+    tutorial: {
+      stage: tutorial.stage,
+      hazardBaseline: tutorial.hazardBaseline,
+    },
+    water: {
+      levels: [...waterMechanism.levels],
+      valve: waterMechanism.valve,
+      flowRate: waterMechanism.flowRate,
+      elapsed: waterMechanism.elapsed,
+      status: waterMechanism.status,
+    },
+    rings: {
+      gateRemaining: ringMechanism.gateRemaining,
+      gateArmed: ringMechanism.gateArmed,
+      rings: ringMechanism.rings.map(({ angle, velocity }) => ({
+        angle,
+        velocity,
+      })),
+    },
+    challenge: {
+      status: finalChallenge.status,
+      level: finalChallenge.level,
+      duration: finalChallenge.duration,
+      remaining: finalChallenge.remaining,
+      hitPenalty: finalChallenge.hitPenalty,
+      failureReason: finalChallenge.failureReason,
+    },
+    hazards: {
+      elapsed: marginaliaHazards.elapsed,
+      progress: marginaliaHazards.progress,
+      hits: marginaliaHazards.hits,
+      graceTimer: marginaliaHazards.graceTimer,
+      items: marginaliaHazards.hazards.map(
+        ({ x, speed, y, baseY, opacity }) => ({
+          x,
+          speed,
+          y: Number.isFinite(y) ? y : baseY,
+          opacity,
+        }),
+      ),
+    },
+    player: {
+      x: player.x,
+      y: player.y,
+      velocityX: player.velocityX,
+      velocityY: player.velocityY,
+      grounded: player.grounded,
+      facing: player.facing,
+    },
+  };
+}
+
+function saveProgress(isAutosave = false) {
+  if (!canSaveProgress()) {
+    progressStatus.textContent = "Begin a lesson before saving progress.";
+    return false;
+  }
+
+  const savedAt = new Date().toISOString();
+  const snapshot = createProgressSnapshot(savedAt);
+  if (!isValidProgress(snapshot)) {
+    progressStatus.textContent = "Current game state cannot be saved safely.";
+    return false;
+  }
+  try {
+    window.localStorage.setItem(progressStorageKey, JSON.stringify(snapshot));
+    progressExists = true;
+    progressIsValid = true;
+    lastAutosaveTime = performance.now();
+    progressStatus.textContent =
+      `${isAutosave ? "Auto-saved" : "Progress saved"} at ${new Date(savedAt).toLocaleTimeString()}.`;
+    updateProgressControls();
+    return true;
+  } catch (error) {
+    progressStatus.textContent = `Could not save progress: ${error.message}`;
+    return false;
+  }
+}
+
+function loadProgress() {
+  const slot = readProgressSlot();
+  progressExists = slot.exists;
+  progressIsValid = slot.valid;
+  if (!slot.valid) {
+    progressStatus.textContent = slot.error || "No saved progress to load.";
+    updateProgressControls();
+    return;
+  }
+  if (canSaveProgress() && !window.confirm("Load saved progress?")) {
+    return;
+  }
+
+  const saved = slot.progress;
+  let savePreservationError = "";
+  try {
+    window.localStorage.setItem(progressStorageKey, JSON.stringify(saved));
+  } catch (error) {
+    savePreservationError =
+      `Progress loaded, but the save could not be preserved: ${error.message}`;
+  }
+  waterMechanism.levels = [...saved.water.levels];
+  waterMechanism.valve = saved.water.valve;
+  waterMechanism.flowRate = saved.water.flowRate;
+  waterMechanism.elapsed = saved.water.elapsed;
+  waterMechanism.status = saved.water.status;
+
+  ringMechanism.gateRemaining = saved.rings.gateRemaining;
+  ringMechanism.gateArmed = saved.rings.gateArmed;
+  ringMechanism.rings.forEach((ring, index) => {
+    ring.angle = saved.rings.rings[index].angle;
+    ring.velocity = saved.rings.rings[index].velocity;
+  });
+
+  tutorial.stage = saved.tutorial.stage;
+  tutorial.hazardBaseline = saved.tutorial.hazardBaseline;
+  finalChallenge.status = saved.challenge.status;
+  finalChallenge.level = saved.challenge.level;
+  finalChallenge.duration = saved.challenge.duration;
+  finalChallenge.remaining = saved.challenge.remaining;
+  finalChallenge.hitPenalty = saved.challenge.hitPenalty;
+  finalChallenge.failureReason = saved.challenge.failureReason;
+
+  marginaliaHazards.elapsed = saved.hazards.elapsed;
+  marginaliaHazards.progress = saved.hazards.progress;
+  marginaliaHazards.hits = saved.hazards.hits;
+  marginaliaHazards.graceTimer = saved.hazards.graceTimer;
+  marginaliaHazards.hazards.forEach((hazard, index) => {
+    const savedHazard = saved.hazards.items[index];
+    hazard.x = savedHazard.x;
+    hazard.speed = savedHazard.speed;
+    hazard.y = savedHazard.y;
+    hazard.opacity = savedHazard.opacity;
+  });
+
+  player.x = saved.player.x;
+  player.y = saved.player.y;
+  player.velocityX = saved.player.velocityX;
+  player.velocityY = saved.player.velocityY;
+  player.grounded = saved.player.grounded;
+  player.facing = saved.player.facing;
+
+  keys.clear();
+  siphonKeys.clear();
+  ringKeys.clear();
+  valvePointerActive = false;
+  draggedRingIndex = -1;
+  activePointerId = -1;
+  jumpBufferTimer = 0;
+  coyoteTimer = player.grounded ? coyoteTimeDuration : 0;
+  footstepTimer = 0;
+  gameFeedback.message = "";
+  gameFeedback.remaining = 0;
+  gamePaused = gamePaused && canPauseGame();
+  updatePauseButton();
+  lastAutosaveTime = performance.now();
+  progressStatus.textContent =
+    savePreservationError ||
+    `Progress loaded from ${new Date(saved.savedAt).toLocaleString()}.`;
+  showGameFeedback("PROGRESS LOADED");
+  updateProgressControls();
+
+  if (gamePaused) audio.pause();
+  else {
+    audio.resume();
+    canvas.focus({ preventScroll: true });
+  }
+}
+
+function deleteSavedProgress() {
+  if (!progressExists) return;
+  const autosaveEnabled = progressAutosaveInput.checked;
+  const message = autosaveEnabled
+    ? "Delete saved progress and turn off auto-save?"
+    : "Delete saved game progress?";
+  if (!window.confirm(message)) return;
+
+  if (autosaveEnabled) {
+    progressAutosaveInput.checked = false;
+    progressAutosaveInput.dispatchEvent(
+      new Event("change", { bubbles: true }),
+    );
+  }
+  try {
+    window.localStorage.removeItem(progressStorageKey);
+    progressExists = false;
+    progressIsValid = false;
+    progressStatus.textContent = "Saved progress deleted.";
+    updateProgressControls();
+  } catch (error) {
+    progressStatus.textContent = `Could not delete saved progress: ${error.message}`;
+  }
+}
+
+function updateAutosave(currentTime) {
+  if (
+    !progressAutosaveInput.checked ||
+    gamePaused ||
+    !canSaveProgress() ||
+    currentTime - lastAutosaveTime < 10000
+  ) {
+    return;
+  }
+  lastAutosaveTime = currentTime;
+  saveProgress(true);
+}
+
+saveProgressButton.addEventListener("click", () => saveProgress());
+loadProgressButton.addEventListener("click", loadProgress);
+deleteProgressButton.addEventListener("click", deleteSavedProgress);
+progressAutosaveInput.addEventListener("change", () => {
+  if (progressAutosaveInput.checked && canSaveProgress()) {
+    saveProgress(true);
+  }
+});
+window.addEventListener("pagehide", () => {
+  if (progressAutosaveInput.checked && canSaveProgress()) {
+    saveProgress(true);
+  }
 });
 
 function showGameFeedback(message) {
@@ -843,6 +1247,7 @@ window.addEventListener("keydown", (event) => {
     if (tutorial.stage === "intro") {
       tutorial.stage = "water";
       audio.play("start");
+      if (progressAutosaveInput.checked) saveProgress(true);
     } else if (
       tutorial.stage === "complete" &&
       finalChallenge.status === "won"
@@ -919,6 +1324,7 @@ canvas.addEventListener("pointerdown", (event) => {
   ) {
     tutorial.stage = "water";
     audio.play("start");
+    if (progressAutosaveInput.checked) saveProgress(true);
     return;
   }
 
@@ -2180,6 +2586,8 @@ function gameLoop(currentTime) {
     updatePlayer(deltaTime);
   }
   updatePauseButton();
+  updateProgressControls();
+  updateAutosave(currentTime);
   drawScene();
   drawSiphons();
   drawPlatforms();
@@ -2201,5 +2609,7 @@ drawPuzzleRings();
 drawMechanismHud();
 drawTutorialOverlay();
 drawFinalOverlay();
+refreshProgressAvailability();
 updatePauseButton();
+updateProgressControls();
 requestAnimationFrame(gameLoop);

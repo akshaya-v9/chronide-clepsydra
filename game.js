@@ -3,6 +3,7 @@
 const canvas = document.getElementById("game-canvas");
 const context = canvas.getContext("2d");
 const audio = window.gameAudio;
+const pauseButton = document.getElementById("game-pause");
 
 const waterMechanism = {
   levels: [0.28, 0.48],
@@ -709,6 +710,54 @@ const ringTorqueDirections = [1, -1, 1];
 let jumpBufferTimer = 0;
 let coyoteTimer = 0;
 let footstepTimer = 0;
+let gamePaused = false;
+
+function canPauseGame() {
+  return (
+    tutorial.stage !== "intro" &&
+    finalChallenge.status !== "won" &&
+    finalChallenge.status !== "failed"
+  );
+}
+
+function updatePauseButton() {
+  const disabled = !gamePaused && !canPauseGame();
+  const pressed = String(gamePaused);
+  const text = gamePaused ? "RESUME" : "PAUSE";
+  if (pauseButton.disabled !== disabled) pauseButton.disabled = disabled;
+  if (pauseButton.getAttribute("aria-pressed") !== pressed) {
+    pauseButton.setAttribute("aria-pressed", pressed);
+  }
+  if (pauseButton.textContent !== text) pauseButton.textContent = text;
+}
+
+function setGamePaused(paused) {
+  if (paused === gamePaused || (paused && !canPauseGame())) return;
+
+  if (paused && activePointerId !== -1) {
+    const pointerId = activePointerId;
+    activePointerId = -1;
+    if (canvas.hasPointerCapture(pointerId)) {
+      canvas.releasePointerCapture(pointerId);
+    }
+  }
+  gamePaused = paused;
+  keys.clear();
+  siphonKeys.clear();
+  ringKeys.clear();
+  valvePointerActive = false;
+  draggedRingIndex = -1;
+  jumpBufferTimer = 0;
+  updatePauseButton();
+
+  if (gamePaused) audio.pause();
+  else audio.resume();
+}
+
+pauseButton.addEventListener("click", () => {
+  setGamePaused(!gamePaused);
+  if (!gamePaused) canvas.focus({ preventScroll: true });
+});
 
 function showGameFeedback(message) {
   gameFeedback.message = message;
@@ -750,6 +799,18 @@ function restartCurrentGame() {
 }
 
 window.addEventListener("keydown", (event) => {
+  if (event.code === "KeyP" || event.code === "Escape") {
+    event.preventDefault();
+    if (!event.repeat) setGamePaused(!gamePaused);
+    return;
+  }
+  if (
+    gamePaused ||
+    (event.target instanceof Element &&
+      event.target.closest(".audio-controls"))
+  ) {
+    return;
+  }
   if (
     [
       "ArrowLeft",
@@ -810,6 +871,15 @@ window.addEventListener("blur", () => {
   valvePointerActive = false;
   draggedRingIndex = -1;
   activePointerId = -1;
+  setGamePaused(true);
+  if (!gamePaused) audio.pause();
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    setGamePaused(true);
+    if (!gamePaused) audio.pause();
+  }
 });
 
 function getCanvasPoint(event) {
@@ -835,6 +905,7 @@ function getDialAngle(point, ringIndex) {
 }
 
 canvas.addEventListener("pointerdown", (event) => {
+  if (gamePaused) return;
   if (event.button !== 0) return;
   event.preventDefault();
   const point = getCanvasPoint(event);
@@ -2073,18 +2144,42 @@ function drawGameFeedback() {
   context.restore();
 }
 
+function drawPauseOverlay() {
+  if (!gamePaused) return;
+
+  context.save();
+  context.fillStyle = "rgba(22, 20, 17, 0.62)";
+  context.fillRect(32, 32, canvas.width - 64, canvas.height - 64);
+  context.fillStyle = "rgba(45, 39, 31, 0.97)";
+  context.strokeStyle = "#b69a52";
+  context.lineWidth = 3;
+  context.fillRect(305, 205, 350, 130);
+  context.strokeRect(305, 205, 350, 130);
+  context.textAlign = "center";
+  context.fillStyle = "#e5bf70";
+  context.font = "bold 23px Georgia, serif";
+  context.fillText("GAME PAUSED", 480, 252);
+  context.fillStyle = "#e4d3a6";
+  context.font = "13px Georgia, serif";
+  context.fillText("Press P or Esc, or select RESUME to continue.", 480, 287);
+  context.restore();
+}
+
 let previousTime = 0;
 
 function gameLoop(currentTime) {
   const deltaTime = Math.min((currentTime - previousTime) / 1000 || 0, 1 / 30);
   previousTime = currentTime;
 
-  updateGameFeedback(deltaTime);
-  updateWaterMechanism(deltaTime);
-  updatePuzzleRings(deltaTime);
-  updateFinalChallenge(deltaTime);
-  updateMarginaliaHazards(deltaTime);
-  updatePlayer(deltaTime);
+  if (!gamePaused) {
+    updateGameFeedback(deltaTime);
+    updateWaterMechanism(deltaTime);
+    updatePuzzleRings(deltaTime);
+    updateFinalChallenge(deltaTime);
+    updateMarginaliaHazards(deltaTime);
+    updatePlayer(deltaTime);
+  }
+  updatePauseButton();
   drawScene();
   drawSiphons();
   drawPlatforms();
@@ -2095,6 +2190,7 @@ function gameLoop(currentTime) {
   drawTutorialOverlay();
   drawFinalOverlay();
   drawGameFeedback();
+  drawPauseOverlay();
 
   requestAnimationFrame(gameLoop);
 }
@@ -2105,4 +2201,5 @@ drawPuzzleRings();
 drawMechanismHud();
 drawTutorialOverlay();
 drawFinalOverlay();
+updatePauseButton();
 requestAnimationFrame(gameLoop);

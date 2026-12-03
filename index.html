@@ -9,10 +9,26 @@
   <body>
     <main class="game-shell" aria-label="Chronide Clepsydra game">
       <div class="game-stage">
-        <canvas id="game-canvas" width="960" height="540">
+        <canvas
+          id="game-canvas"
+          width="960"
+          height="540"
+          tabindex="0"
+          aria-label="Game area. Use arrow keys or A and D to move; Space to jump."
+        >
           Your browser does not support HTML5 Canvas.
         </canvas>
         <section class="audio-controls" aria-label="Audio settings">
+          <button
+            id="game-pause"
+            class="audio-mute"
+            type="button"
+            aria-pressed="false"
+            aria-label="Pause or resume game"
+            disabled
+          >
+            PAUSE
+          </button>
           <button
             id="audio-mute"
             class="audio-mute"

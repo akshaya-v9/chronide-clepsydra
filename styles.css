@@ -47,6 +47,11 @@ body {
   image-rendering: auto;
 }
 
+#game-canvas:focus-visible {
+  outline: 2px solid #f0d58b;
+  outline-offset: 3px;
+}
+
 .audio-controls {
   position: absolute;
   z-index: 1;
@@ -72,6 +77,11 @@ body {
 
 .audio-mute[aria-pressed="true"] {
   color: #e28c70;
+}
+
+.audio-mute:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .audio-settings summary {

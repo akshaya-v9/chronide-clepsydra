@@ -8,6 +8,7 @@
   const musicVolumeInput = document.getElementById("music-volume");
   const effectsVolumeInput = document.getElementById("effects-volume");
   const status = document.getElementById("audio-status");
+  const pauseButton = document.getElementById("game-pause");
   const controls = document.querySelector(".audio-controls");
   const melody = [
     293.66, 0, 349.23, 440, 0, 523.25, 440, 349.23,
@@ -27,6 +28,8 @@
   let musicEnabled = musicEnabledInput.checked;
   let musicVolume = Number(musicVolumeInput.value);
   let effectsVolume = Number(effectsVolumeInput.value);
+  let audioTransition = Promise.resolve();
+  let pauseRequested = false;
 
   function updateMuteControl() {
     muteButton.setAttribute("aria-pressed", String(muted));
@@ -111,11 +114,7 @@
 
   function initialize() {
     if (audioContext) {
-      if (audioContext.state === "suspended") {
-        audioContext.resume().catch(() => {
-          status.textContent = "Audio is paused by your browser.";
-        });
-      }
+      if (audioContext.state !== "running" || pauseRequested) resume();
       return true;
     }
     if (!AudioContextConstructor) {
@@ -143,7 +142,7 @@
       drone.start();
     }
 
-    audioContext.resume().catch(() => {
+    audioTransition = audioContext.resume().catch(() => {
       status.textContent = "Audio is paused by your browser.";
     });
     status.textContent = "Ambient music and effects are ready.";
@@ -274,15 +273,41 @@
     }
   }
 
+  function pause() {
+    if (!audioContext) return;
+    pauseRequested = true;
+    audioTransition = audioTransition.then(() => {
+      if (audioContext.state === "running") return audioContext.suspend();
+    }).catch(() => {
+      status.textContent = "Audio could not be paused by your browser.";
+    });
+  }
+
+  function resume() {
+    if (!audioContext) return initialize();
+    pauseRequested = false;
+    audioTransition = audioTransition.then(() => {
+      if (audioContext.state !== "running") return audioContext.resume();
+    }).catch(() => {
+      status.textContent = "Audio is paused by your browser.";
+    });
+    return true;
+  }
+
+  function updateControlGains() {
+    if (audioContext) updateGains();
+    else initialize();
+  }
+
   muteButton.addEventListener("click", () => {
     muted = !muted;
     updateMuteControl();
-    if (initialize()) updateGains();
+    updateControlGains();
   });
   musicEnabledInput.addEventListener("change", () => {
     musicEnabled = musicEnabledInput.checked;
-    if (initialize()) {
-      updateGains();
+    updateControlGains();
+    if (audioContext) {
       if (musicEnabled) startMusic();
       else {
         window.clearInterval(musicScheduler);
@@ -292,19 +317,21 @@
   });
   musicVolumeInput.addEventListener("input", () => {
     musicVolume = Number(musicVolumeInput.value);
-    if (initialize()) updateGains();
+    updateControlGains();
   });
   effectsVolumeInput.addEventListener("input", () => {
     effectsVolume = Number(effectsVolumeInput.value);
-    if (initialize()) updateGains();
+    updateControlGains();
   });
   controls.addEventListener("keydown", (event) => {
-    event.stopPropagation();
+    if (event.code !== "KeyP" && event.code !== "Escape") {
+      event.stopPropagation();
+    }
   });
 
   window.addEventListener("pointerdown", initialize, { once: true });
   window.addEventListener("keydown", initialize, { once: true });
   updateMuteControl();
 
-  window.gameAudio = { play };
+  window.gameAudio = { pause, play, resume };
 })();

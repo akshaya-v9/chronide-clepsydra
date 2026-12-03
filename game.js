@@ -12,6 +12,21 @@ const waterMechanism = {
   status: "running",
 };
 const siphonKeys = new Set();
+const ringKeys = new Set();
+const ringMechanism = {
+  targetAngle: -Math.PI / 2,
+  coupling: 2.1,
+  damping: 0.65,
+  tolerance: 0.18,
+  gateDuration: 3,
+  gateRemaining: 0,
+  gateArmed: true,
+  rings: [
+    { angle: 1.7, startAngle: 1.7, velocity: 0, radius: 1, inertia: 1 },
+    { angle: 2.9, startAngle: 2.9, velocity: 0, radius: 1.2, inertia: 1.44 },
+    { angle: 4.1, startAngle: 4.1, velocity: 0, radius: 0.9, inertia: 0.81 },
+  ],
+};
 
 function drawScene() {
   const width = canvas.width;
@@ -583,10 +598,6 @@ function drawScene() {
 
   drawClepsydra(width * 0.5, 267);
 
-  context.font = "italic 18px Georgia, serif";
-  context.fillStyle = ink;
-  context.textAlign = "center";
-  context.fillText("HORA INTEMPORA", width * 0.5, 430);
 }
 
 const platforms = [
@@ -617,6 +628,8 @@ const terminalFallSpeed = 900;
 const jumpBufferDuration = 0.12;
 const coyoteTimeDuration = 0.1;
 const jumpCodes = ["ArrowUp", "KeyW", "Space"];
+const ringControlKeys = ["KeyJ", "KeyK", "KeyL"];
+const ringTorqueDirections = [1, -1, 1];
 let jumpBufferTimer = 0;
 let coyoteTimer = 0;
 
@@ -633,6 +646,7 @@ window.addEventListener("keydown", (event) => {
       "Space",
       "KeyQ",
       "KeyE",
+      ...ringControlKeys,
     ].includes(event.code)
   ) {
     event.preventDefault();
@@ -641,8 +655,12 @@ window.addEventListener("keydown", (event) => {
   if (event.code === "KeyQ" || event.code === "KeyE") {
     siphonKeys.add(event.code);
   }
+  if (ringControlKeys.includes(event.code)) {
+    ringKeys.add(event.code);
+  }
   if (event.code === "KeyR" && !event.repeat) {
     resetWaterMechanism();
+    resetPuzzleRings();
   }
   if (jumpCodes.includes(event.code) && !event.repeat) {
     jumpBufferTimer = jumpBufferDuration;
@@ -652,6 +670,13 @@ window.addEventListener("keydown", (event) => {
 window.addEventListener("keyup", (event) => {
   keys.delete(event.code);
   siphonKeys.delete(event.code);
+  ringKeys.delete(event.code);
+});
+
+window.addEventListener("blur", () => {
+  keys.clear();
+  siphonKeys.clear();
+  ringKeys.clear();
 });
 
 function resetPlayer() {
@@ -670,6 +695,15 @@ function resetWaterMechanism() {
   waterMechanism.valve = 0;
   waterMechanism.elapsed = 0;
   waterMechanism.status = "running";
+}
+
+function resetPuzzleRings() {
+  for (const ring of ringMechanism.rings) {
+    ring.angle = ring.startAngle;
+    ring.velocity = 0;
+  }
+  ringMechanism.gateRemaining = 0;
+  ringMechanism.gateArmed = true;
 }
 
 function updateWaterMechanism(deltaTime) {
@@ -699,6 +733,52 @@ function updateWaterMechanism(deltaTime) {
     )
   ) {
     waterMechanism.status = "balanced";
+  }
+}
+
+function updatePuzzleRings(deltaTime) {
+  for (let i = 0; i < ringMechanism.rings.length; i++) {
+    const ring = ringMechanism.rings[i];
+    if (ringKeys.has(ringControlKeys[i])) {
+      ring.velocity += ringTorqueDirections[i] * 3.4 * deltaTime;
+    }
+  }
+
+  for (let i = 0; i < ringMechanism.rings.length - 1; i++) {
+    const first = ringMechanism.rings[i];
+    const second = ringMechanism.rings[i + 1];
+    const meshSpeed = first.velocity * first.radius + second.velocity * second.radius;
+    const transferredImpulse = meshSpeed * ringMechanism.coupling * deltaTime;
+    first.velocity -=
+      (transferredImpulse * first.radius) / first.inertia;
+    second.velocity -=
+      (transferredImpulse * second.radius) / second.inertia;
+  }
+
+  const damping = Math.exp(-ringMechanism.damping * deltaTime);
+  for (const ring of ringMechanism.rings) {
+    ring.velocity *= damping;
+    ring.angle += ring.velocity * deltaTime;
+  }
+
+  const aligned = ringMechanism.rings.every((ring) => {
+    const difference = Math.atan2(
+      Math.sin(ring.angle - ringMechanism.targetAngle),
+      Math.cos(ring.angle - ringMechanism.targetAngle),
+    );
+    return Math.abs(difference) <= ringMechanism.tolerance;
+  });
+
+  if (ringMechanism.gateRemaining > 0) {
+    ringMechanism.gateRemaining = Math.max(
+      0,
+      ringMechanism.gateRemaining - deltaTime,
+    );
+  } else if (aligned && ringMechanism.gateArmed) {
+    ringMechanism.gateRemaining = ringMechanism.gateDuration;
+    ringMechanism.gateArmed = false;
+  } else if (!aligned) {
+    ringMechanism.gateArmed = true;
   }
 }
 
@@ -1018,6 +1098,108 @@ function drawSiphons() {
   context.restore();
 }
 
+function drawPuzzleRings() {
+  const ringCenters = [374, 426, 478];
+  const ringY = 401;
+  const gateOpen = ringMechanism.gateRemaining > 0;
+
+  context.save();
+  context.fillStyle = "rgba(48, 42, 33, 0.96)";
+  context.strokeStyle = "#b69a52";
+  context.lineWidth = 1.5;
+  context.fillRect(344, 371, 278, 56);
+  context.strokeRect(344, 371, 278, 56);
+
+  context.textAlign = "center";
+  context.textBaseline = "alphabetic";
+  context.fillStyle = "#e4d3a6";
+  context.font = "bold 10px Georgia, serif";
+  context.fillText("HOLD J/K/L - ALIGN THE GOLD NOTCH", 429, 383);
+  context.fillStyle = gateOpen ? "#d9c77f" : "#c5a45d";
+  context.fillText("GATE", 588, 383);
+
+  context.strokeStyle = "rgba(197, 164, 93, 0.8)";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(ringCenters[0] + 14, ringY);
+  context.lineTo(ringCenters[1] - 14, ringY);
+  context.moveTo(ringCenters[1] + 14, ringY);
+  context.lineTo(ringCenters[2] - 14, ringY);
+  context.stroke();
+
+  for (let i = 0; i < ringMechanism.rings.length; i++) {
+    const ring = ringMechanism.rings[i];
+    const x = ringCenters[i];
+    const difference = Math.atan2(
+      Math.sin(ring.angle - ringMechanism.targetAngle),
+      Math.cos(ring.angle - ringMechanism.targetAngle),
+    );
+    const aligned = Math.abs(difference) <= ringMechanism.tolerance;
+
+    context.fillStyle = "rgba(34, 43, 41, 0.92)";
+    context.strokeStyle = aligned ? "#e5bf70" : "#c5a45d";
+    context.lineWidth = aligned ? 2 : 1.5;
+    context.beginPath();
+    context.arc(x, ringY, 12, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+
+    context.save();
+    context.translate(x, ringY);
+    context.rotate(ring.angle);
+    context.strokeStyle = "#d7c58d";
+    context.lineWidth = 2;
+    for (let tooth = 0; tooth < 8; tooth++) {
+      const angle = (tooth * Math.PI) / 4;
+      context.beginPath();
+      context.moveTo(Math.cos(angle) * 9, Math.sin(angle) * 9);
+      context.lineTo(Math.cos(angle) * 14, Math.sin(angle) * 14);
+      context.stroke();
+    }
+    context.fillStyle = "#6b9b91";
+    context.beginPath();
+    context.arc(0, -7, 3, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+
+    context.fillStyle = "#e5bf70";
+    context.beginPath();
+    context.arc(x, ringY - 14, 2, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#d7c58d";
+    context.font = "10px Georgia, serif";
+    context.fillText(["J", "K", "L"][i], x, 422);
+  }
+
+  context.strokeStyle = "#d7c58d";
+  context.lineWidth = 2;
+  context.strokeRect(575, 389, 26, 22);
+  context.fillStyle = gateOpen
+    ? "rgba(71, 122, 123, 0.7)"
+    : "rgba(112, 52, 41, 0.45)";
+  context.fillRect(578, 392, 20, 16);
+  context.strokeStyle = "#c5a45d";
+  context.lineWidth = 2;
+  for (let bar = 0; bar < 3; bar++) {
+    const barX = 581 + bar * 7;
+    const lift = gateOpen ? 12 : 0;
+    context.beginPath();
+    context.moveTo(barX, 408 - lift);
+    context.lineTo(barX, 393 - lift);
+    context.stroke();
+  }
+  context.fillStyle = "#d7c58d";
+  context.font = "8px Georgia, serif";
+  context.fillText(
+    gateOpen
+      ? `${ringMechanism.gateRemaining.toFixed(1)}s`
+      : "SEALED",
+    588,
+    422,
+  );
+  context.restore();
+}
+
 function drawMechanismHud() {
   const left = waterMechanism.levels[0];
   const right = waterMechanism.levels[1];
@@ -1142,11 +1324,13 @@ function gameLoop(currentTime) {
   previousTime = currentTime;
 
   updateWaterMechanism(deltaTime);
+  updatePuzzleRings(deltaTime);
   updatePlayer(deltaTime);
   drawScene();
   drawSiphons();
   drawPlatforms();
   drawPlayer();
+  drawPuzzleRings();
   drawMechanismHud();
 
   requestAnimationFrame(gameLoop);
@@ -1154,5 +1338,6 @@ function gameLoop(currentTime) {
 
 drawScene();
 drawSiphons();
+drawPuzzleRings();
 drawMechanismHud();
 requestAnimationFrame(gameLoop);

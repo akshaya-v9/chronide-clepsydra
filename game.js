@@ -27,6 +27,10 @@ const ringMechanism = {
     { angle: 4.1, startAngle: 4.1, velocity: 0, radius: 0.9, inertia: 0.81 },
   ],
 };
+const tutorial = {
+  stage: "intro",
+  hazardBaseline: 0,
+};
 const marginaliaHazards = {
   elapsed: 0,
   progress: 0,
@@ -696,6 +700,7 @@ window.addEventListener("keydown", (event) => {
       "Space",
       "KeyQ",
       "KeyE",
+      "Enter",
       ...ringControlKeys,
     ].includes(event.code)
   ) {
@@ -708,10 +713,15 @@ window.addEventListener("keydown", (event) => {
   if (ringControlKeys.includes(event.code)) {
     ringKeys.add(event.code);
   }
+  if (event.code === "Enter" && tutorial.stage === "intro" && !event.repeat) {
+    tutorial.stage = "water";
+  }
   if (event.code === "KeyR" && !event.repeat) {
     resetWaterMechanism();
     resetPuzzleRings();
     resetMarginaliaHazards();
+    tutorial.stage = "intro";
+    tutorial.hazardBaseline = 0;
   }
   if (jumpCodes.includes(event.code) && !event.repeat) {
     jumpBufferTimer = jumpBufferDuration;
@@ -770,7 +780,24 @@ function resetMarginaliaHazards() {
   }
 }
 
+function getPuzzleProgress() {
+  const averageLevel =
+    (waterMechanism.levels[0] + waterMechanism.levels[1]) / 2;
+  const waterProgress = Math.max(
+    0,
+    Math.min(1, (averageLevel - 0.38) / 0.34),
+  );
+  const furthestRingTurn = Math.max(
+    ...ringMechanism.rings.map((ring) =>
+      Math.abs(ring.angle - ring.startAngle),
+    ),
+  );
+  const ringProgress = Math.min(1, furthestRingTurn / (Math.PI * 2));
+  return Math.max(waterProgress, ringProgress);
+}
+
 function updateWaterMechanism(deltaTime) {
+  if (tutorial.stage === "intro") return;
   if (waterMechanism.status !== "running") return;
 
   const steering =
@@ -797,10 +824,15 @@ function updateWaterMechanism(deltaTime) {
     )
   ) {
     waterMechanism.status = "balanced";
+    if (tutorial.stage === "water") {
+      tutorial.stage = "rings";
+    }
   }
 }
 
 function updatePuzzleRings(deltaTime) {
+  if (tutorial.stage === "intro" || tutorial.stage === "water") return;
+
   for (let i = 0; i < ringMechanism.rings.length; i++) {
     const ring = ringMechanism.rings[i];
     if (ringKeys.has(ringControlKeys[i])) {
@@ -844,28 +876,44 @@ function updatePuzzleRings(deltaTime) {
   } else if (!aligned) {
     ringMechanism.gateArmed = true;
   }
+
+  if (tutorial.stage === "rings" && ringMechanism.gateRemaining > 0) {
+    tutorial.stage = "gate";
+    tutorial.hazardBaseline = getPuzzleProgress();
+  }
+  if (tutorial.stage === "gate" && ringMechanism.gateRemaining === 0) {
+    tutorial.stage = "complete";
+    tutorial.hazardBaseline = getPuzzleProgress();
+    marginaliaHazards.elapsed = 0;
+    marginaliaHazards.progress = 0;
+  }
 }
 
 function updateMarginaliaHazards(deltaTime) {
+  if (tutorial.stage !== "complete") {
+    marginaliaHazards.progress = 0;
+    for (const hazard of marginaliaHazards.hazards) {
+      hazard.opacity = 0;
+    }
+    return;
+  }
+
   marginaliaHazards.elapsed += deltaTime;
   marginaliaHazards.graceTimer = Math.max(
     0,
     marginaliaHazards.graceTimer - deltaTime,
   );
 
-  const averageLevel =
-    (waterMechanism.levels[0] + waterMechanism.levels[1]) / 2;
-  const waterProgress = Math.max(
+  const puzzleProgress = Math.max(
     0,
-    Math.min(1, (averageLevel - 0.38) / 0.34),
+    getPuzzleProgress() - tutorial.hazardBaseline,
   );
-  const furthestRingTurn = Math.max(
-    ...ringMechanism.rings.map((ring) =>
-      Math.abs(ring.angle - ring.startAngle),
-    ),
+  const timeProgress = Math.min(1, marginaliaHazards.elapsed / 12);
+  marginaliaHazards.progress = Math.max(
+    marginaliaHazards.progress,
+    puzzleProgress,
+    timeProgress,
   );
-  const ringProgress = Math.min(1, furthestRingTurn / (Math.PI * 2));
-  marginaliaHazards.progress = Math.max(waterProgress, ringProgress);
 
   for (const hazard of marginaliaHazards.hazards) {
     hazard.x += hazard.speed * deltaTime;
@@ -920,6 +968,8 @@ function collideWithMarginalia() {
 }
 
 function updatePlayer(deltaTime) {
+  if (tutorial.stage === "intro") return;
+
   const movingLeft = keys.has("ArrowLeft") || keys.has("KeyA");
   const movingRight = keys.has("ArrowRight") || keys.has("KeyD");
 
@@ -1299,8 +1349,16 @@ function drawPuzzleRings() {
   context.textAlign = "center";
   context.textBaseline = "alphabetic";
   context.fillStyle = "#e4d3a6";
-  context.font = "bold 10px Georgia, serif";
-  context.fillText("HOLD J/K/L - ALIGN THE GOLD NOTCH", 429, 383);
+  context.font = "bold 9px Georgia, serif";
+  const lessonHeading =
+    tutorial.stage === "water"
+      ? "LESSON 1: MATCH THE VESSEL MARKS"
+      : tutorial.stage === "rings"
+        ? "LESSON 2: ALIGN THE GOLD NOTCHES"
+        : tutorial.stage === "gate"
+          ? "LESSON 3: WATCH THE GATE TIMER"
+          : "INK MARGINALIA ACTIVE - KEEP MOVING";
+  context.fillText(lessonHeading, 429, 383);
   context.fillStyle = gateOpen ? "#d9c77f" : "#c5a45d";
   context.fillText("GATE", 588, 383);
 
@@ -1486,20 +1544,88 @@ function drawMechanismHud() {
   context.fillText("RIGHT  E", meterStart + meterWidth, 507);
 
   context.textAlign = "center";
-  context.fillStyle =
-    waterMechanism.status === "balanced"
-      ? "#d9c77f"
-      : waterMechanism.status === "overflow"
-        ? "#e28c70"
-        : "#e4d3a6";
   context.font = "bold 11px Georgia, serif";
-  const statusText =
-    waterMechanism.status === "balanced"
-      ? "BALANCED  -  R TO RESET"
-      : waterMechanism.status === "overflow"
-        ? "OVERFLOW  -  R TO RESET"
-        : "STEER THE FLOW  -  R TO RESET";
-  context.fillText(`${statusText}  -  INK ${marginaliaHazards.hits}`, 480, 519);
+  let statusText;
+  if (tutorial.stage === "water") {
+    statusText =
+      waterMechanism.status === "overflow"
+        ? "OVERFLOW - R TO RESTART THE LESSON"
+        : "LESSON 1/3 - HOLD Q/E TO MATCH VESSEL MARKS";
+  } else if (tutorial.stage === "rings") {
+    statusText = "LESSON 2/3 - HOLD J/K/L TO ALIGN THE RINGS";
+  } else if (tutorial.stage === "gate") {
+    statusText = `LESSON 3/3 - GATE CLOSES IN ${ringMechanism.gateRemaining.toFixed(1)}s`;
+  } else if (tutorial.stage === "complete") {
+    statusText = `INK HAZARDS ACTIVE - INK ${marginaliaHazards.hits} - R TO RESTART`;
+  } else {
+    statusText = "SAFE LESSON - MECHANISMS PAUSED";
+  }
+  context.fillStyle =
+    waterMechanism.status === "overflow"
+      ? "#e28c70"
+      : tutorial.stage === "complete"
+        ? "#d9c77f"
+        : "#e4d3a6";
+  context.fillText(statusText, 480, 519);
+  context.restore();
+}
+
+function drawTutorialOverlay() {
+  if (tutorial.stage !== "intro") return;
+
+  context.save();
+  context.fillStyle = "rgba(22, 20, 17, 0.62)";
+  context.fillRect(32, 32, canvas.width - 64, canvas.height - 64);
+  context.fillStyle = "rgba(45, 39, 31, 0.97)";
+  context.strokeStyle = "#b69a52";
+  context.lineWidth = 3;
+  context.fillRect(185, 143, 590, 250);
+  context.strokeRect(185, 143, 590, 250);
+  context.strokeStyle = "rgba(215, 197, 141, 0.72)";
+  context.lineWidth = 1;
+  context.strokeRect(195, 153, 570, 230);
+
+  context.textAlign = "center";
+  context.fillStyle = "#e5bf70";
+  context.font = "bold 21px Georgia, serif";
+  context.fillText("A QUIET ROOM FOR THE HOURS", 480, 184);
+  context.fillStyle = "#e4d3a6";
+  context.font = "italic 13px Georgia, serif";
+  context.fillText(
+    "Learn the seals before the marginalia wakes.",
+    480,
+    208,
+  );
+
+  context.textAlign = "left";
+  context.fillStyle = "#e4d3a6";
+  context.font = "13px Georgia, serif";
+  context.fillText(
+    "1. WATER  Hold Q for left, E for right; match both gold vessel marks.",
+    221,
+    240,
+  );
+  context.fillText(
+    "2. GEARS  Hold J/K/L. Meshed rings pass momentum to their neighbors.",
+    221,
+    270,
+  );
+  context.fillText(
+    "3. GATE  Align the blue pointers with the gold notches to open it.",
+    221,
+    300,
+  );
+  context.fillStyle = "#d7c58d";
+  context.font = "italic 12px Georgia, serif";
+  context.fillText(
+    "The gate stays open for 3 seconds. Ink hazards wait until it closes.",
+    221,
+    329,
+  );
+  context.textAlign = "center";
+  context.fillStyle = "#e5bf70";
+  context.font = "bold 13px Georgia, serif";
+  context.fillText("PRESS ENTER TO BEGIN THE SAFE LESSON", 480, 365);
   context.restore();
 }
 
@@ -1520,6 +1646,7 @@ function gameLoop(currentTime) {
   drawPlayer();
   drawPuzzleRings();
   drawMechanismHud();
+  drawTutorialOverlay();
 
   requestAnimationFrame(gameLoop);
 }
@@ -1528,4 +1655,5 @@ drawScene();
 drawSiphons();
 drawPuzzleRings();
 drawMechanismHud();
+drawTutorialOverlay();
 requestAnimationFrame(gameLoop);

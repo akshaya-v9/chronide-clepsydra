@@ -3,6 +3,16 @@
 const canvas = document.getElementById("game-canvas");
 const context = canvas.getContext("2d");
 
+const waterMechanism = {
+  levels: [0.28, 0.48],
+  targetLevel: 0.7,
+  valve: 0,
+  flowRate: 0.038,
+  elapsed: 0,
+  status: "running",
+};
+const siphonKeys = new Set();
+
 function drawScene() {
   const width = canvas.width;
   const height = canvas.height;
@@ -349,7 +359,7 @@ function drawScene() {
   drawLeafSprig(76, 360);
   drawLeafSprig(width - 76, 360, -1);
 
-  function drawVessel(x, y, scale = 1) {
+  function drawVessel(x, y, scale = 1, waterLevel = 0.4) {
     context.save();
     context.translate(x, y);
     context.scale(scale, scale);
@@ -385,10 +395,11 @@ function drawScene() {
     water.addColorStop(0, "rgba(78, 111, 111, 0.8)");
     water.addColorStop(1, "rgba(38, 70, 76, 0.94)");
     context.fillStyle = water;
+    const surfaceY = 38 - waterLevel * 82;
     context.beginPath();
-    context.moveTo(-40, 16);
-    context.quadraticCurveTo(-18, 11, 0, 16);
-    context.quadraticCurveTo(18, 21, 40, 15);
+    context.moveTo(-40, surfaceY);
+    context.quadraticCurveTo(-18, surfaceY - 3, 0, surfaceY);
+    context.quadraticCurveTo(18, surfaceY + 3, 40, surfaceY - 1);
     context.lineTo(42, 64);
     context.lineTo(-42, 64);
     context.closePath();
@@ -396,8 +407,8 @@ function drawScene() {
     context.strokeStyle = "rgba(224, 204, 148, 0.8)";
     context.lineWidth = 1.5;
     context.beginPath();
-    context.moveTo(-24, 16);
-    context.quadraticCurveTo(0, 11, 24, 16);
+    context.moveTo(-24, surfaceY);
+    context.quadraticCurveTo(0, surfaceY - 3, 24, surfaceY);
     context.stroke();
     context.restore();
 
@@ -448,8 +459,8 @@ function drawScene() {
     context.restore();
   }
 
-  drawVessel(260, 388, 1);
-  drawVessel(width - 260, 388, 1);
+  drawVessel(260, 388, 1, waterMechanism.levels[0]);
+  drawVessel(width - 260, 388, 1, waterMechanism.levels[1]);
 
   function drawClepsydra(x, y) {
     context.save();
@@ -620,11 +631,19 @@ window.addEventListener("keydown", (event) => {
       "KeyD",
       "KeyW",
       "Space",
+      "KeyQ",
+      "KeyE",
     ].includes(event.code)
   ) {
     event.preventDefault();
   }
   keys.add(event.code);
+  if (event.code === "KeyQ" || event.code === "KeyE") {
+    siphonKeys.add(event.code);
+  }
+  if (event.code === "KeyR" && !event.repeat) {
+    resetWaterMechanism();
+  }
   if (jumpCodes.includes(event.code) && !event.repeat) {
     jumpBufferTimer = jumpBufferDuration;
   }
@@ -632,6 +651,7 @@ window.addEventListener("keydown", (event) => {
 
 window.addEventListener("keyup", (event) => {
   keys.delete(event.code);
+  siphonKeys.delete(event.code);
 });
 
 function resetPlayer() {
@@ -642,6 +662,44 @@ function resetPlayer() {
   player.grounded = true;
   jumpBufferTimer = 0;
   coyoteTimer = coyoteTimeDuration;
+}
+
+function resetWaterMechanism() {
+  waterMechanism.levels[0] = 0.28;
+  waterMechanism.levels[1] = 0.48;
+  waterMechanism.valve = 0;
+  waterMechanism.elapsed = 0;
+  waterMechanism.status = "running";
+}
+
+function updateWaterMechanism(deltaTime) {
+  if (waterMechanism.status !== "running") return;
+
+  const steering =
+    Number(siphonKeys.has("KeyE")) - Number(siphonKeys.has("KeyQ"));
+  waterMechanism.valve = Math.max(
+    -1,
+    Math.min(1, waterMechanism.valve + steering * deltaTime * 1.25),
+  );
+  waterMechanism.elapsed += deltaTime;
+
+  const leftShare = (1 - waterMechanism.valve) / 2;
+  waterMechanism.levels[0] +=
+    waterMechanism.flowRate * leftShare * deltaTime;
+  waterMechanism.levels[1] +=
+    waterMechanism.flowRate * (1 - leftShare) * deltaTime;
+
+  if (waterMechanism.levels.some((level) => level >= 0.9)) {
+    waterMechanism.status = "overflow";
+  } else if (
+    waterMechanism.levels.every(
+      (level) =>
+        level >= waterMechanism.targetLevel - 0.015 &&
+        level <= waterMechanism.targetLevel + 0.05,
+    )
+  ) {
+    waterMechanism.status = "balanced";
+  }
 }
 
 function updatePlayer(deltaTime) {
@@ -911,19 +969,190 @@ function drawPlayer() {
   context.restore();
 }
 
+function drawSiphons() {
+  context.save();
+  context.lineCap = "round";
+  context.lineJoin = "round";
+  context.strokeStyle = "#55402b";
+  context.lineWidth = 9;
+  context.beginPath();
+  context.moveTo(480, 323);
+  context.lineTo(480, 346);
+  context.moveTo(480, 346);
+  context.lineTo(260, 346);
+  context.lineTo(260, 322);
+  context.moveTo(480, 346);
+  context.lineTo(700, 346);
+  context.lineTo(700, 322);
+  context.stroke();
+  context.strokeStyle = "#c5a45d";
+  context.lineWidth = 5;
+  context.stroke();
+  context.strokeStyle = "#477a7b";
+  context.lineWidth = 2;
+  context.stroke();
+
+  if (waterMechanism.status === "running") {
+    for (let i = 0; i < 2; i++) {
+      const share =
+        i === 0
+          ? (1 - waterMechanism.valve) / 2
+          : (1 + waterMechanism.valve) / 2;
+      if (share < 0.04) continue;
+
+      const level = waterMechanism.levels[i];
+      const surfaceY = 388 + 38 - level * 82;
+      const phase =
+        (waterMechanism.elapsed * (1.1 + share * 1.6) + i * 0.43) % 1;
+      const dropY = 323 + phase * Math.max(4, surfaceY - 325);
+      const x = i === 0 ? 260 : 700;
+      context.fillStyle = "#477a7b";
+      context.beginPath();
+      context.ellipse(x, dropY, 2.2, 4, 0, 0, Math.PI * 2);
+      context.fill();
+      context.strokeStyle = "rgba(228, 218, 179, 0.75)";
+      context.lineWidth = 0.8;
+      context.stroke();
+    }
+  }
+  context.restore();
+}
+
+function drawMechanismHud() {
+  const left = waterMechanism.levels[0];
+  const right = waterMechanism.levels[1];
+  const leftDeficit = Math.max(0, waterMechanism.targetLevel - left);
+  const rightDeficit = Math.max(0, waterMechanism.targetLevel - right);
+  const totalDeficit = leftDeficit + rightDeficit;
+  const targetValve =
+    totalDeficit > 0 ? (rightDeficit - leftDeficit) / totalDeficit : 0;
+
+  context.save();
+  context.fillStyle = "rgba(48, 42, 33, 0.91)";
+  context.strokeStyle = "#b69a52";
+  context.lineWidth = 2;
+  context.fillRect(70, 440, 820, 88);
+  context.strokeRect(70, 440, 820, 88);
+
+  function drawLevelMeter(x, label, level) {
+    context.textAlign = "left";
+    context.textBaseline = "alphabetic";
+    context.fillStyle = "#e4d3a6";
+    context.font = "bold 12px Georgia, serif";
+    context.fillText(
+      `${label} VESSEL  ${Math.round(level * 100)}%`,
+      x,
+      460,
+    );
+    context.fillStyle = "rgba(220, 207, 165, 0.24)";
+    context.fillRect(x, 469, 210, 12);
+    context.fillStyle = "#4b8080";
+    context.fillRect(x, 469, 210 * Math.min(1, level), 12);
+    context.strokeStyle = "#d7c58d";
+    context.lineWidth = 1;
+    context.strokeRect(x, 469, 210, 12);
+    const targetX = x + 210 * waterMechanism.targetLevel;
+    context.strokeStyle = "#e5bf70";
+    context.beginPath();
+    context.moveTo(targetX, 466);
+    context.lineTo(targetX, 484);
+    context.stroke();
+    context.textAlign = "right";
+    context.fillStyle = "#d7c58d";
+    context.font = "10px Georgia, serif";
+    context.fillText("MARK", x + 210, 496);
+  }
+
+  drawLevelMeter(88, "LEFT", left);
+  drawLevelMeter(662, "RIGHT", right);
+
+  const meterStart = 374;
+  const meterWidth = 212;
+  const meterY = 474;
+  context.textAlign = "center";
+  context.fillStyle = "#e4d3a6";
+  context.font = "bold 12px Georgia, serif";
+  context.fillText("SIPHON BALANCE", 480, 460);
+  context.fillStyle = "rgba(220, 207, 165, 0.24)";
+  context.fillRect(meterStart, meterY, meterWidth, 10);
+  context.fillStyle = "#477a7b";
+  context.fillRect(
+    meterStart + meterWidth / 2,
+    meterY,
+    (meterWidth * waterMechanism.valve) / 2,
+    10,
+  );
+  context.strokeStyle = "#d7c58d";
+  context.lineWidth = 1;
+  context.strokeRect(meterStart, meterY, meterWidth, 10);
+  for (const value of [-1, 0, 1]) {
+    const tickX = meterStart + ((value + 1) / 2) * meterWidth;
+    context.beginPath();
+    context.moveTo(tickX, meterY + 10);
+    context.lineTo(tickX, meterY + 14);
+    context.stroke();
+  }
+
+  const targetX = meterStart + ((targetValve + 1) / 2) * meterWidth;
+  const valveX =
+    meterStart + ((waterMechanism.valve + 1) / 2) * meterWidth;
+  context.strokeStyle = "#e5bf70";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(targetX, meterY - 4);
+  context.lineTo(targetX, meterY + 14);
+  context.stroke();
+  context.fillStyle = "#a74b39";
+  context.beginPath();
+  context.moveTo(valveX, meterY - 3);
+  context.lineTo(valveX - 4, meterY - 9);
+  context.lineTo(valveX + 4, meterY - 9);
+  context.closePath();
+  context.fill();
+
+  context.fillStyle = "#d7c58d";
+  context.font = "10px Georgia, serif";
+  context.textAlign = "left";
+  context.fillText("Q  LEFT", meterStart, 507);
+  context.textAlign = "right";
+  context.fillText("RIGHT  E", meterStart + meterWidth, 507);
+
+  context.textAlign = "center";
+  context.fillStyle =
+    waterMechanism.status === "balanced"
+      ? "#d9c77f"
+      : waterMechanism.status === "overflow"
+        ? "#e28c70"
+        : "#e4d3a6";
+  context.font = "bold 11px Georgia, serif";
+  const statusText =
+    waterMechanism.status === "balanced"
+      ? "BALANCED  -  R TO RESET"
+      : waterMechanism.status === "overflow"
+        ? "OVERFLOW  -  R TO RESET"
+        : "STEER THE FLOW  -  R TO RESET";
+  context.fillText(statusText, 480, 519);
+  context.restore();
+}
+
 let previousTime = 0;
 
 function gameLoop(currentTime) {
   const deltaTime = Math.min((currentTime - previousTime) / 1000 || 0, 1 / 30);
   previousTime = currentTime;
 
+  updateWaterMechanism(deltaTime);
   updatePlayer(deltaTime);
   drawScene();
+  drawSiphons();
   drawPlatforms();
   drawPlayer();
+  drawMechanismHud();
 
   requestAnimationFrame(gameLoop);
 }
 
 drawScene();
+drawSiphons();
+drawMechanismHud();
 requestAnimationFrame(gameLoop);

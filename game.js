@@ -31,6 +31,13 @@ const tutorial = {
   stage: "intro",
   hazardBaseline: 0,
 };
+const finalChallenge = {
+  status: "locked",
+  duration: 45,
+  remaining: 45,
+  hitPenalty: 4,
+  failureReason: "",
+};
 const marginaliaHazards = {
   elapsed: 0,
   progress: 0,
@@ -717,11 +724,18 @@ window.addEventListener("keydown", (event) => {
     tutorial.stage = "water";
   }
   if (event.code === "KeyR" && !event.repeat) {
-    resetWaterMechanism();
-    resetPuzzleRings();
-    resetMarginaliaHazards();
-    tutorial.stage = "intro";
-    tutorial.hazardBaseline = 0;
+    if (tutorial.stage === "complete" && finalChallenge.status !== "locked") {
+      startFinalChallenge();
+    } else {
+      resetWaterMechanism();
+      resetPuzzleRings();
+      resetMarginaliaHazards();
+      tutorial.stage = "intro";
+      tutorial.hazardBaseline = 0;
+      finalChallenge.status = "locked";
+      finalChallenge.remaining = finalChallenge.duration;
+      finalChallenge.failureReason = "";
+    }
   }
   if (jumpCodes.includes(event.code) && !event.repeat) {
     jumpBufferTimer = jumpBufferDuration;
@@ -754,6 +768,7 @@ function resetWaterMechanism() {
   waterMechanism.levels[0] = 0.28;
   waterMechanism.levels[1] = 0.48;
   waterMechanism.valve = 0;
+  waterMechanism.flowRate = 0.038;
   waterMechanism.elapsed = 0;
   waterMechanism.status = "running";
 }
@@ -780,6 +795,21 @@ function resetMarginaliaHazards() {
   }
 }
 
+function startFinalChallenge() {
+  tutorial.stage = "complete";
+  tutorial.hazardBaseline = 0;
+  resetWaterMechanism();
+  waterMechanism.levels[0] = 0.32;
+  waterMechanism.levels[1] = 0.43;
+  waterMechanism.flowRate = 0.052;
+  resetPuzzleRings();
+  resetMarginaliaHazards();
+  finalChallenge.status = "playing";
+  finalChallenge.remaining = finalChallenge.duration;
+  finalChallenge.failureReason = "";
+  resetPlayer();
+}
+
 function getPuzzleProgress() {
   const averageLevel =
     (waterMechanism.levels[0] + waterMechanism.levels[1]) / 2;
@@ -797,7 +827,13 @@ function getPuzzleProgress() {
 }
 
 function updateWaterMechanism(deltaTime) {
-  if (tutorial.stage === "intro") return;
+  if (
+    tutorial.stage === "intro" ||
+    finalChallenge.status === "won" ||
+    finalChallenge.status === "failed"
+  ) {
+    return;
+  }
   if (waterMechanism.status !== "running") return;
 
   const steering =
@@ -831,7 +867,14 @@ function updateWaterMechanism(deltaTime) {
 }
 
 function updatePuzzleRings(deltaTime) {
-  if (tutorial.stage === "intro" || tutorial.stage === "water") return;
+  if (
+    tutorial.stage === "intro" ||
+    tutorial.stage === "water" ||
+    finalChallenge.status === "won" ||
+    finalChallenge.status === "failed"
+  ) {
+    return;
+  }
 
   for (let i = 0; i < ringMechanism.rings.length; i++) {
     const ring = ringMechanism.rings[i];
@@ -883,14 +926,15 @@ function updatePuzzleRings(deltaTime) {
   }
   if (tutorial.stage === "gate" && ringMechanism.gateRemaining === 0) {
     tutorial.stage = "complete";
-    tutorial.hazardBaseline = getPuzzleProgress();
-    marginaliaHazards.elapsed = 0;
-    marginaliaHazards.progress = 0;
+    startFinalChallenge();
   }
 }
 
 function updateMarginaliaHazards(deltaTime) {
-  if (tutorial.stage !== "complete") {
+  if (
+    tutorial.stage !== "complete" ||
+    finalChallenge.status !== "playing"
+  ) {
     marginaliaHazards.progress = 0;
     for (const hazard of marginaliaHazards.hazards) {
       hazard.opacity = 0;
@@ -915,7 +959,13 @@ function updateMarginaliaHazards(deltaTime) {
     timeProgress,
   );
 
+  const pressure =
+    1 - finalChallenge.remaining / finalChallenge.duration;
   for (const hazard of marginaliaHazards.hazards) {
+    hazard.speed =
+      Math.sign(hazard.speed) *
+      Math.abs(hazard.startSpeed) *
+      (1 + pressure * 0.45);
     hazard.x += hazard.speed * deltaTime;
     if (hazard.x < hazard.minX) {
       hazard.x = hazard.minX;
@@ -934,13 +984,43 @@ function updateMarginaliaHazards(deltaTime) {
       Math.min(1, (marginaliaHazards.progress - hazard.unlockAt) / 0.14),
     );
     const fade =
-      (Math.sin(marginaliaHazards.elapsed * 2.4 + hazard.phase) + 1) / 2;
+      (Math.sin(
+        marginaliaHazards.elapsed * (2.4 + pressure) + hazard.phase,
+      ) +
+        1) /
+      2;
     hazard.opacity = activation * fade;
   }
 }
 
+function updateFinalChallenge(deltaTime) {
+  if (finalChallenge.status !== "playing") return;
+
+  finalChallenge.remaining = Math.max(
+    0,
+    finalChallenge.remaining - deltaTime,
+  );
+  if (waterMechanism.status === "overflow") {
+    finalChallenge.status = "failed";
+    finalChallenge.failureReason = "VESSEL OVERFLOW";
+  } else if (
+    waterMechanism.status === "balanced" &&
+    ringMechanism.gateRemaining > 0
+  ) {
+    finalChallenge.status = "won";
+  } else if (finalChallenge.remaining === 0) {
+    finalChallenge.status = "failed";
+    finalChallenge.failureReason = "TIME EXPIRED";
+  }
+}
+
 function collideWithMarginalia() {
-  if (marginaliaHazards.graceTimer > 0) return;
+  if (
+    finalChallenge.status !== "playing" ||
+    marginaliaHazards.graceTimer > 0
+  ) {
+    return;
+  }
 
   for (const hazard of marginaliaHazards.hazards) {
     if (hazard.opacity < 0.68) continue;
@@ -960,6 +1040,14 @@ function collideWithMarginalia() {
       hazard.radius * hazard.radius
     ) {
       marginaliaHazards.hits++;
+      finalChallenge.remaining = Math.max(
+        0,
+        finalChallenge.remaining - finalChallenge.hitPenalty,
+      );
+      if (finalChallenge.remaining === 0) {
+        finalChallenge.status = "failed";
+        finalChallenge.failureReason = "INK STAIN";
+      }
       marginaliaHazards.graceTimer = 1.25;
       resetPlayer();
       return;
@@ -968,7 +1056,13 @@ function collideWithMarginalia() {
 }
 
 function updatePlayer(deltaTime) {
-  if (tutorial.stage === "intro") return;
+  if (
+    tutorial.stage === "intro" ||
+    finalChallenge.status === "won" ||
+    finalChallenge.status === "failed"
+  ) {
+    return;
+  }
 
   const movingLeft = keys.has("ArrowLeft") || keys.has("KeyA");
   const movingRight = keys.has("ArrowRight") || keys.has("KeyD");
@@ -1357,7 +1451,13 @@ function drawPuzzleRings() {
         ? "LESSON 2: ALIGN THE GOLD NOTCHES"
         : tutorial.stage === "gate"
           ? "LESSON 3: WATCH THE GATE TIMER"
-          : "INK MARGINALIA ACTIVE - KEEP MOVING";
+          : finalChallenge.status === "playing"
+            ? "FINAL TRIAL: BALANCE WATER + OPEN THE GATE"
+            : finalChallenge.status === "won"
+              ? "FINAL TRIAL COMPLETE"
+              : finalChallenge.status === "failed"
+                ? "FINAL TRIAL FAILED"
+                : "INK MARGINALIA ACTIVE";
   context.fillText(lessonHeading, 429, 383);
   context.fillStyle = gateOpen ? "#d9c77f" : "#c5a45d";
   context.fillText("GATE", 588, 383);
@@ -1556,16 +1656,28 @@ function drawMechanismHud() {
   } else if (tutorial.stage === "gate") {
     statusText = `LESSON 3/3 - GATE CLOSES IN ${ringMechanism.gateRemaining.toFixed(1)}s`;
   } else if (tutorial.stage === "complete") {
-    statusText = `INK HAZARDS ACTIVE - INK ${marginaliaHazards.hits} - R TO RESTART`;
+    if (finalChallenge.status === "playing") {
+      statusText = `FINAL ${finalChallenge.remaining.toFixed(1)}s - BALANCE + OPEN GATE - INK ${marginaliaHazards.hits}`;
+    } else if (finalChallenge.status === "won") {
+      statusText = "FINAL WON - PRESS R TO PLAY AGAIN";
+    } else {
+      statusText = `FINAL LOST: ${finalChallenge.failureReason} - PRESS R TO RETRY`;
+    }
   } else {
     statusText = "SAFE LESSON - MECHANISMS PAUSED";
   }
   context.fillStyle =
-    waterMechanism.status === "overflow"
+    finalChallenge.status === "failed" ||
+    (tutorial.stage !== "complete" && waterMechanism.status === "overflow")
       ? "#e28c70"
-      : tutorial.stage === "complete"
+      : finalChallenge.status === "won"
         ? "#d9c77f"
-        : "#e4d3a6";
+        : finalChallenge.status === "playing" &&
+            finalChallenge.remaining < 10
+          ? "#e28c70"
+          : tutorial.stage === "complete"
+            ? "#d9c77f"
+            : "#e4d3a6";
   context.fillText(statusText, 480, 519);
   context.restore();
 }
@@ -1629,6 +1741,57 @@ function drawTutorialOverlay() {
   context.restore();
 }
 
+function drawFinalOverlay() {
+  if (
+    finalChallenge.status !== "won" &&
+    finalChallenge.status !== "failed"
+  ) {
+    return;
+  }
+
+  context.save();
+  context.fillStyle = "rgba(22, 20, 17, 0.62)";
+  context.fillRect(32, 32, canvas.width - 64, canvas.height - 64);
+  context.fillStyle = "rgba(45, 39, 31, 0.97)";
+  context.strokeStyle =
+    finalChallenge.status === "won" ? "#d9c77f" : "#b65a40";
+  context.lineWidth = 3;
+  context.fillRect(230, 178, 500, 184);
+  context.strokeRect(230, 178, 500, 184);
+
+  context.textAlign = "center";
+  context.fillStyle =
+    finalChallenge.status === "won" ? "#e5bf70" : "#e28c70";
+  context.font = "bold 22px Georgia, serif";
+  context.fillText(
+    finalChallenge.status === "won"
+      ? "THE LAST SEAL HOLDS"
+      : finalChallenge.failureReason,
+    480,
+    220,
+  );
+  context.fillStyle = "#e4d3a6";
+  context.font = "14px Georgia, serif";
+  context.fillText(
+    finalChallenge.status === "won"
+      ? "The vessels are balanced and the gate is open."
+      : "Balance the water and catch the gate before time runs out.",
+    480,
+    252,
+  );
+  context.fillStyle = "#d7c58d";
+  context.font = "italic 12px Georgia, serif";
+  context.fillText(
+    `Ink strikes: ${marginaliaHazards.hits}  |  Each strike costs ${finalChallenge.hitPenalty} seconds.`,
+    480,
+    282,
+  );
+  context.fillStyle = "#e5bf70";
+  context.font = "bold 13px Georgia, serif";
+  context.fillText("PRESS R TO PLAY AGAIN", 480, 328);
+  context.restore();
+}
+
 let previousTime = 0;
 
 function gameLoop(currentTime) {
@@ -1637,6 +1800,7 @@ function gameLoop(currentTime) {
 
   updateWaterMechanism(deltaTime);
   updatePuzzleRings(deltaTime);
+  updateFinalChallenge(deltaTime);
   updateMarginaliaHazards(deltaTime);
   updatePlayer(deltaTime);
   drawScene();
@@ -1647,6 +1811,7 @@ function gameLoop(currentTime) {
   drawPuzzleRings();
   drawMechanismHud();
   drawTutorialOverlay();
+  drawFinalOverlay();
 
   requestAnimationFrame(gameLoop);
 }
@@ -1656,4 +1821,5 @@ drawSiphons();
 drawPuzzleRings();
 drawMechanismHud();
 drawTutorialOverlay();
+drawFinalOverlay();
 requestAnimationFrame(gameLoop);

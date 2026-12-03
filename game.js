@@ -2,6 +2,7 @@
 
 const canvas = document.getElementById("game-canvas");
 const context = canvas.getContext("2d");
+const audio = window.gameAudio;
 
 const waterMechanism = {
   levels: [0.28, 0.48],
@@ -707,6 +708,7 @@ const ringControlKeys = ["KeyJ", "KeyK", "KeyL"];
 const ringTorqueDirections = [1, -1, 1];
 let jumpBufferTimer = 0;
 let coyoteTimer = 0;
+let footstepTimer = 0;
 
 function showGameFeedback(message) {
   gameFeedback.message = message;
@@ -714,6 +716,7 @@ function showGameFeedback(message) {
 }
 
 function restartCurrentGame() {
+  audio.play("restart");
   keys.clear();
   siphonKeys.clear();
   ringKeys.clear();
@@ -769,13 +772,16 @@ window.addEventListener("keydown", (event) => {
   keys.add(event.code);
   if (event.code === "KeyQ" || event.code === "KeyE") {
     siphonKeys.add(event.code);
+    if (!event.repeat) audio.play("water");
   }
   if (ringControlKeys.includes(event.code)) {
     ringKeys.add(event.code);
+    if (!event.repeat) audio.play("gear");
   }
   if (event.code === "Enter" && !event.repeat) {
     if (tutorial.stage === "intro") {
       tutorial.stage = "water";
+      audio.play("start");
     } else if (
       tutorial.stage === "complete" &&
       finalChallenge.status === "won"
@@ -841,6 +847,7 @@ canvas.addEventListener("pointerdown", (event) => {
     point.y <= 382
   ) {
     tutorial.stage = "water";
+    audio.play("start");
     return;
   }
 
@@ -877,6 +884,7 @@ canvas.addEventListener("pointerdown", (event) => {
       valvePointerActive = true;
       activePointerId = event.pointerId;
       setValveFromPoint(point);
+      audio.play("water");
       canvas.setPointerCapture(event.pointerId);
       return;
     }
@@ -901,6 +909,7 @@ canvas.addEventListener("pointerdown", (event) => {
     dragTimestamp = event.timeStamp;
     ringMechanism.rings[i].angle = dragAngle;
     ringMechanism.rings[i].velocity = 0;
+    audio.play("gear");
     canvas.setPointerCapture(event.pointerId);
     return;
   }
@@ -1009,6 +1018,7 @@ function advanceFinalLevel() {
   }
   finalChallenge.level++;
   startFinalChallenge();
+  audio.play("level");
   showGameFeedback(`LEVEL ${finalChallenge.level} UNSEALED`);
 }
 
@@ -1054,6 +1064,7 @@ function updateWaterMechanism(deltaTime) {
 
   if (waterMechanism.levels.some((level) => level >= 0.9)) {
     waterMechanism.status = "overflow";
+    if (finalChallenge.status !== "playing") audio.play("lose");
   } else if (
     waterMechanism.levels.every(
       (level) =>
@@ -1062,6 +1073,7 @@ function updateWaterMechanism(deltaTime) {
     )
   ) {
     waterMechanism.status = "balanced";
+    audio.play("balance");
     if (tutorial.stage === "water") {
       tutorial.stage = "rings";
     }
@@ -1118,6 +1130,7 @@ function updatePuzzleRings(deltaTime) {
   } else if (aligned && ringMechanism.gateArmed) {
     ringMechanism.gateRemaining = ringMechanism.gateDuration;
     ringMechanism.gateArmed = false;
+    audio.play("gate");
   } else if (!aligned) {
     ringMechanism.gateArmed = true;
   }
@@ -1202,6 +1215,7 @@ function updateMarginaliaHazards(deltaTime) {
 function updateFinalChallenge(deltaTime) {
   if (finalChallenge.status !== "playing") return;
 
+  const previousStatus = finalChallenge.status;
   finalChallenge.remaining = Math.max(
     0,
     finalChallenge.remaining - deltaTime,
@@ -1217,6 +1231,9 @@ function updateFinalChallenge(deltaTime) {
   } else if (finalChallenge.remaining === 0) {
     finalChallenge.status = "failed";
     finalChallenge.failureReason = "TIME EXPIRED";
+  }
+  if (finalChallenge.status !== previousStatus) {
+    audio.play(finalChallenge.status === "won" ? "win" : "lose");
   }
 }
 
@@ -1253,8 +1270,10 @@ function collideWithMarginalia() {
       if (finalChallenge.remaining === 0) {
         finalChallenge.status = "failed";
         finalChallenge.failureReason = "INK STAIN";
+        audio.play("lose");
       }
       marginaliaHazards.graceTimer = 1.25;
+      audio.play("hit");
       resetPlayer();
       return;
     }
@@ -1287,6 +1306,7 @@ function updatePlayer(deltaTime) {
 
   player.velocityX = Math.max(-maxSpeed, Math.min(maxSpeed, player.velocityX));
 
+  const wasGrounded = player.grounded;
   jumpBufferTimer = Math.max(0, jumpBufferTimer - deltaTime);
   if (player.grounded) {
     coyoteTimer = coyoteTimeDuration;
@@ -1297,6 +1317,7 @@ function updatePlayer(deltaTime) {
   if (jumpBufferTimer > 0 && (player.grounded || coyoteTimer > 0)) {
     player.velocityY = -jumpSpeed;
     player.grounded = false;
+    audio.play("jump");
     jumpBufferTimer = 0;
     coyoteTimer = 0;
   }
@@ -1340,6 +1361,7 @@ function updatePlayer(deltaTime) {
       player.velocityY = 0;
       player.grounded = true;
       coyoteTimer = coyoteTimeDuration;
+      if (!wasGrounded) audio.play("land");
     } else if (
       player.velocityY < 0 &&
       previousY >= platform.y + platform.height &&
@@ -1351,9 +1373,20 @@ function updatePlayer(deltaTime) {
   }
 
   if (player.y > canvas.height + 80) {
+    audio.play("fall");
     resetPlayer();
   }
   collideWithMarginalia();
+
+  if (player.grounded && Math.abs(player.velocityX) > 65) {
+    footstepTimer -= deltaTime;
+    if (footstepTimer <= 0) {
+      audio.play("step");
+      footstepTimer = 0.34;
+    }
+  } else {
+    footstepTimer = Math.min(footstepTimer, 0.08);
+  }
 }
 
 function drawPlatforms() {
